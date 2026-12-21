@@ -7,7 +7,7 @@ from importlib import import_module
 from fastapi import APIRouter, Depends
 
 from ...config import settings
-from ...services.server_auth import require_server_session
+from ...services.multi_user_auth import require_user_session
 
 router = APIRouter()
 
@@ -20,7 +20,7 @@ def _include(
     protected: bool = True,
 ) -> None:
     module = import_module(f"{__package__}.{module_name}")
-    dependencies = [Depends(require_server_session)] if protected else None
+    dependencies = [Depends(require_user_session)] if protected else None
     router.include_router(
         module.router,
         prefix=prefix,

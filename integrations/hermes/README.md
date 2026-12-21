@@ -11,7 +11,7 @@ The integration has three parts:
 ## Deployment posture
 
 - Supported database: PostgreSQL
-- Supported app posture: single-tenant server deployment
+- Supported app posture: multi-user server deployment with mandatory TOTP MFA for browser/API accounts
 - Supported assistant posture: Hermes runs on the same host or Docker network as the backend
 - Not supported: browser-direct Hermes access, desktop-mode Hermes wiring, repo/file/shell access in the product assistant path
 
@@ -21,7 +21,7 @@ In `backend/.env` or your Docker env source, keep these explicit:
 
 ```dotenv
 DATABASE_URL=postgresql://user:password@localhost/stockscanner
-SERVER_AUTH_PASSWORD=replace-me
+SERVER_AUTH_PASSWORD=replace-me # first-administrator bootstrap secret
 MCP_API_KEY=replace-me
 HERMES_API_BASE=http://127.0.0.1:8642/v1
 HERMES_API_KEY=replace-me
@@ -178,7 +178,7 @@ Local backend + Hermes:
 cd backend
 PYTHONPATH="$PWD" ./venv/bin/python -m uvicorn app.main:app --reload
 bash ../scripts/run_local_hermes_gateway.sh
-curl -s -H "x-server-auth: $SERVER_AUTH_PASSWORD" http://127.0.0.1:8000/api/v1/assistant/health
+# Verify assistant health from an authenticated browser session; account sign-in requires TOTP MFA.
 ```
 
 MCP transport:
@@ -230,6 +230,6 @@ It will:
 - wait for frontend and assistant health through the real reverse-proxy path
 - verify Hermes has both `/opt/data/config.yaml` and `/opt/data/.env`
 - verify `config.yaml` has `platform_toolsets:` and the `MCP_API_KEY` bearer header, and contains no `x-server-auth` header or server password
-- log in through `/api/v1/auth/login`
+- sign in through `/api/v1/auth/login` with an account password and TOTP code (or use the first-admin bootstrap flow on a fresh database)
 - create an assistant conversation through `/api/v1/assistant/conversations`
 - tear the stack down on exit

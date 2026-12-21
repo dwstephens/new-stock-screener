@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import time
+
 import httpx
 import pytest
 import pytest_asyncio
 
 import app.main as main_app
 from app.main import app
+from app.services.multi_user_auth import totp_code
 
 
 @pytest_asyncio.fixture
@@ -13,6 +16,26 @@ async def client():
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
         yield c
+
+
+async def _bootstrap_admin(client, server_password="secret-pass"):
+    setup = await client.post(
+        "/api/v1/auth/bootstrap",
+        json={
+            "server_password": server_password,
+            "email": "admin@example.com",
+            "password": "admin-account-password",
+        },
+    )
+    assert setup.status_code == 200
+    data = setup.json()
+    return await client.post(
+        "/api/v1/auth/mfa/enrollment/complete",
+        json={
+            "enrollment_token": data["enrollment_token"],
+            "code": totp_code(data["secret"], timestamp=int(time.time())),
+        },
+    )
 
 
 @pytest.mark.asyncio
@@ -31,8 +54,10 @@ async def test_server_auth_status_reports_required_and_unauthenticated(client, m
         "required": True,
         "configured": True,
         "authenticated": False,
-        "mode": "session_cookie",
+        "bootstrap_required": True,
+        "mode": "multi_user_totp",
         "message": "Authentication required.",
+        "user": None,
     }
 
 
@@ -50,7 +75,7 @@ async def test_protected_route_requires_login_and_accepts_session_cookie(client,
     unauthenticated = await client.get("/api/v1/assistant/health")
     assert unauthenticated.status_code == 401
 
-    login = await client.post("/api/v1/auth/login", json={"password": "secret-pass"})
+    login = await _bootstrap_admin(client)
     assert login.status_code == 200
     assert login.json()["authenticated"] is True
 
@@ -157,9 +182,22 @@ async def test_login_cookie_does_not_trust_forwarded_proto_header(client, monkey
     monkeypatch.setattr(server_auth.settings, "server_auth_session_secret", "secret-signing-key")
     monkeypatch.setattr(server_auth.settings, "server_auth_secure_cookie", False)
 
+    setup = await client.post(
+        "/api/v1/auth/bootstrap",
+        json={
+            "server_password": "secret-pass",
+            "email": "admin@example.com",
+            "password": "admin-account-password",
+        },
+        headers={"X-Forwarded-Proto": "https"},
+    )
+    setup_data = setup.json()
     response = await client.post(
-        "/api/v1/auth/login",
-        json={"password": "secret-pass"},
+        "/api/v1/auth/mfa/enrollment/complete",
+        json={
+            "enrollment_token": setup_data["enrollment_token"],
+            "code": totp_code(setup_data["secret"], timestamp=int(time.time())),
+        },
         headers={"X-Forwarded-Proto": "https"},
     )
 
@@ -177,7 +215,22 @@ async def test_login_cookie_can_be_forced_secure_with_explicit_setting(client, m
     monkeypatch.setattr(server_auth.settings, "server_auth_session_secret", "secret-signing-key")
     monkeypatch.setattr(server_auth.settings, "server_auth_secure_cookie", True)
 
-    response = await client.post("/api/v1/auth/login", json={"password": "secret-pass"})
+    setup = await client.post(
+        "/api/v1/auth/bootstrap",
+        json={
+            "server_password": "secret-pass",
+            "email": "admin@example.com",
+            "password": "admin-account-password",
+        },
+    )
+    setup_data = setup.json()
+    response = await client.post(
+        "/api/v1/auth/mfa/enrollment/complete",
+        json={
+            "enrollment_token": setup_data["enrollment_token"],
+            "code": totp_code(setup_data["secret"], timestamp=int(time.time())),
+        },
+    )
 
     assert response.status_code == 200
     assert "Secure" in response.headers["set-cookie"]

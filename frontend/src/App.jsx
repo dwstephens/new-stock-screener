@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { PersistQueryClientProvider, removeOldestQuery } from '@tanstack/react-query-persist-client';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
@@ -57,6 +57,7 @@ const ThemesPage = lazy(loadThemesPage);
 const EconomicThemeDetailPage = lazy(() => import('./features/themes/pages/EconomicThemeDetailPage'));
 const ChatbotPage = lazy(loadChatbotPage);
 const OperationsPage = lazy(loadOperationsPage);
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
 const OptionsPage = lazy(loadOptionsPage);
 const OptionsSymbolPage = lazy(loadOptionsSymbolPage);
 const StaticAppShell = lazy(() => import('./static/StaticAppShell'));
@@ -175,6 +176,7 @@ function App() {
 }
 
 function AppShell() {
+  const [mfaRecoveryPending, setMfaRecoveryPending] = useState(false);
   const {
     auth,
     bootstrapRequired,
@@ -184,6 +186,10 @@ function AppShell() {
     isLoggingIn,
     isStartingBootstrap,
     login,
+    bootstrapAdmin,
+    acceptInvitation,
+    completeMfaEnrollment,
+    refreshAuthState,
     marketCatalog,
     primaryMarket,
     loginError,
@@ -197,7 +203,7 @@ function AppShell() {
     return <AppLoadingScreen />;
   }
 
-  if (auth?.required && !auth?.authenticated) {
+  if (auth?.required && (!auth?.authenticated || mfaRecoveryPending)) {
     return (
       <Suspense fallback={<AppLoadingScreen />}>
         <ServerLoginScreen
@@ -205,6 +211,14 @@ function AppShell() {
           isLoggingIn={isLoggingIn}
           loginError={loginError}
           onLogin={login}
+          onBootstrapAdmin={bootstrapAdmin}
+          onAcceptInvitation={acceptInvitation}
+          onCompleteMfaEnrollment={completeMfaEnrollment}
+          onMfaEnrollmentStarted={() => setMfaRecoveryPending(true)}
+          onAuthReady={() => {
+            setMfaRecoveryPending(false);
+            refreshAuthState();
+          }}
         />
       </Suspense>
     );
@@ -245,6 +259,9 @@ function AppShell() {
               <Route path="/options/:symbol" element={<LiveOptionsRoute detail />} />
               <Route path="/stocks/:ticker" element={<StockDetails />} />
               <Route path="/operations" element={<OperationsPage />} />
+              {auth?.user?.role === 'admin' && (
+                <Route path="/admin/users" element={<AdminUsersPage />} />
+              )}
               <Route path="*" element={<RedirectHomeOnceConfirmed />} />
             </Routes>
           </Suspense>

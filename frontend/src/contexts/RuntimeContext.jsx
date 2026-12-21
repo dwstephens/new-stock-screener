@@ -16,7 +16,13 @@ import {
   startRuntimeBootstrap,
   updateRuntimeMarkets,
 } from '../api/appRuntime';
-import { loginServer, logoutServer } from '../api/auth';
+import {
+  acceptInvitation,
+  bootstrapAdmin,
+  completeMfaEnrollment,
+  loginServer,
+  logoutServer,
+} from '../api/auth';
 import { DEFAULT_SCAN_DEFAULTS } from '../constants/scanDefaults';
 import { DEFAULT_RUNTIME_ACTIVITY } from '../hooks/useRuntimeActivity';
 
@@ -299,15 +305,25 @@ export function RuntimeProvider({ children }) {
   });
 
   const loginMutation = useMutation({
-    mutationFn: ({ password }) => loginServer({ password }),
+    mutationFn: loginServer,
     onSuccess: () => {
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== 'appCapabilities',
+      });
       queryClient.invalidateQueries({ queryKey: ['appCapabilities'] });
     },
   });
 
+  const authBootstrapMutation = useMutation({ mutationFn: bootstrapAdmin });
+  const invitationMutation = useMutation({ mutationFn: acceptInvitation });
+  const mfaEnrollmentMutation = useMutation({ mutationFn: completeMfaEnrollment });
+
   const logoutMutation = useMutation({
     mutationFn: logoutServer,
     onSuccess: () => {
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== 'appCapabilities',
+      });
       queryClient.invalidateQueries({ queryKey: ['appCapabilities'] });
     },
   });
@@ -399,9 +415,20 @@ export function RuntimeProvider({ children }) {
   // re-renders whenever the provider does.
   const loginAsync = loginMutation.mutateAsync;
   const logoutAsync = logoutMutation.mutateAsync;
+  const bootstrapAuthAsync = authBootstrapMutation.mutateAsync;
+  const acceptInvitationAsync = invitationMutation.mutateAsync;
+  const completeMfaEnrollmentAsync = mfaEnrollmentMutation.mutateAsync;
+  const refreshAuthState = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['appCapabilities'] });
+  }, [queryClient]);
   const bootstrapAsync = bootstrapMutation.mutateAsync;
   const updateMarketsAsync = updateMarketsMutation.mutateAsync;
-  const isLoggingIn = loginMutation.isPending;
+  const isLoggingIn = (
+    loginMutation.isPending
+    || authBootstrapMutation.isPending
+    || invitationMutation.isPending
+    || mfaEnrollmentMutation.isPending
+  );
   const loginError = loginMutation.error?.response?.data?.detail || loginMutation.error?.message || null;
   const isLoggingOut = logoutMutation.isPending;
   const isStartingBootstrap = bootstrapMutation.isPending;
@@ -435,7 +462,11 @@ export function RuntimeProvider({ children }) {
       bootstrapState: capabilities.bootstrap_state ?? 'not_started',
       supportedMarkets,
       deploymentMarkets,
-      login: (password) => loginAsync({ password }),
+      login: (credentials) => loginAsync(credentials),
+      bootstrapAdmin: (credentials) => bootstrapAuthAsync(credentials),
+      acceptInvitation: (credentials) => acceptInvitationAsync(credentials),
+      completeMfaEnrollment: (credentials) => completeMfaEnrollmentAsync(credentials),
+      refreshAuthState,
       logout: () => logoutAsync(),
       startBootstrap: ({ primaryMarket, enabledMarkets }) => (
         bootstrapAsync({ primaryMarket, enabledMarkets })
@@ -452,9 +483,12 @@ export function RuntimeProvider({ children }) {
     };
   }, [
     bootstrapAsync,
+    bootstrapAuthAsync,
     bootstrapError,
     capabilities,
     capabilitiesConfirmed,
+    acceptInvitationAsync,
+    completeMfaEnrollmentAsync,
     isLoggingIn,
     isLoggingOut,
     isStartingBootstrap,
@@ -463,6 +497,7 @@ export function RuntimeProvider({ children }) {
     loginError,
     logoutAsync,
     runtimeReady,
+    refreshAuthState,
     updateMarketsAsync,
   ]);
 

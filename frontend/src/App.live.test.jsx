@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 
 import App from './App';
 
@@ -13,9 +14,11 @@ vi.mock('./contexts/RuntimeContext', () => ({
 }));
 
 vi.mock('./components/App/ServerLoginScreen', () => ({
-  default: ({ auth }) => (
+  default: ({ auth, onMfaEnrollmentStarted, onAuthReady }) => (
     <div>
       Server Login {auth?.configured ? 'configured' : 'missing'}
+      <button onClick={onMfaEnrollmentStarted}>Begin MFA enrollment</button>
+      <button onClick={onAuthReady}>I saved my recovery codes</button>
     </div>
   ),
 }));
@@ -49,6 +52,7 @@ const baseRuntimeState = () => ({
   runtimeReady: true,
   capabilitiesConfirmed: true,
   startBootstrap: vi.fn(),
+  refreshAuthState: vi.fn(),
   supportedMarkets: ['US'],
   bootstrapError: null,
 });
@@ -76,6 +80,31 @@ describe('App live mode shell', () => {
     render(<App />);
 
     expect(await screen.findByText('Server Login configured')).toBeInTheDocument();
+  });
+
+  it('keeps the login screen open until recovery codes are acknowledged', async () => {
+    const user = userEvent.setup();
+    runtimeMock.state = {
+      ...baseRuntimeState(),
+      auth: { required: true, authenticated: false, configured: true },
+    };
+
+    const { rerender } = render(<App />);
+    expect(await screen.findByText('Server Login configured')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Begin MFA enrollment' }));
+    runtimeMock.state = {
+      ...runtimeMock.state,
+      auth: { required: true, authenticated: true, configured: true },
+    };
+    rerender(<App />);
+
+    expect(screen.getByText('Server Login configured')).toBeInTheDocument();
+    expect(screen.queryByText('Live Market Scan Page')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'I saved my recovery codes' }));
+    expect(await screen.findByText('Live Market Scan Page')).toBeInTheDocument();
+    expect(runtimeMock.state.refreshAuthState).toHaveBeenCalledOnce();
   });
 
   it('lazy-loads the bootstrap setup screen only when bootstrap is required', async () => {

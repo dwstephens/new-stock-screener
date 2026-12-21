@@ -89,9 +89,16 @@ class AssistantGatewayService:
         self._session_factory = session_factory
         self._client_factory = client_factory
 
-    def create_conversation(self, db: Session, title: str | None = None) -> Conversation:
+    def create_conversation(
+        self,
+        db: Session,
+        title: str | None = None,
+        *,
+        owner_id: int | None = None,
+    ) -> Conversation:
         conversation = Conversation(
             conversation_id=str(uuid.uuid4()),
+            owner_id=owner_id,
             title=(title or "New Conversation").strip()[:200] or "New Conversation",
             is_active=True,
             message_count=0,
@@ -101,11 +108,23 @@ class AssistantGatewayService:
         db.refresh(conversation)
         return conversation
 
-    def list_conversations(self, db: Session, *, limit: int, offset: int) -> tuple[list[Conversation], int]:
-        total = db.query(Conversation).filter(Conversation.is_active.is_(True)).count()
+    def list_conversations(
+        self,
+        db: Session,
+        *,
+        limit: int,
+        offset: int,
+        owner_id: int | None = None,
+    ) -> tuple[list[Conversation], int]:
+        owner_filter = Conversation.owner_id == owner_id
+        total = (
+            db.query(Conversation)
+            .filter(Conversation.is_active.is_(True), owner_filter)
+            .count()
+        )
         conversations = (
             db.query(Conversation)
-            .filter(Conversation.is_active.is_(True))
+            .filter(Conversation.is_active.is_(True), owner_filter)
             .order_by(desc(Conversation.updated_at))
             .offset(offset)
             .limit(limit)
@@ -113,19 +132,39 @@ class AssistantGatewayService:
         )
         return conversations, total
 
-    def conversation_is_active(self, db: Session, conversation_id: str) -> bool:
+    def conversation_is_active(
+        self,
+        db: Session,
+        conversation_id: str,
+        *,
+        owner_id: int | None = None,
+    ) -> bool:
         row = (
             db.query(Conversation.id)
-            .filter(Conversation.conversation_id == conversation_id, Conversation.is_active.is_(True))
+            .filter(
+                Conversation.conversation_id == conversation_id,
+                Conversation.owner_id == owner_id,
+                Conversation.is_active.is_(True),
+            )
             .first()
         )
         return row is not None
 
-    def get_conversation(self, db: Session, conversation_id: str) -> Conversation | None:
+    def get_conversation(
+        self,
+        db: Session,
+        conversation_id: str,
+        *,
+        owner_id: int | None = None,
+    ) -> Conversation | None:
         conversation = (
             db.query(Conversation)
             .options(joinedload(Conversation.messages))
-            .filter(Conversation.conversation_id == conversation_id)
+            .filter(
+                Conversation.conversation_id == conversation_id,
+                Conversation.owner_id == owner_id,
+                Conversation.is_active.is_(True),
+            )
             .first()
         )
         if conversation is None:
@@ -247,12 +286,18 @@ class AssistantGatewayService:
         *,
         conversation_id: str,
         content: str,
+        owner_id: int | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Stream one Hermes turn, persisting the transcript in short-lived sessions.
 
         No session stays open while Hermes streams, and all DB work runs off the event loop.
         """
-        history = await run_in_threadpool(self._record_user_message, conversation_id, content)
+        history = await run_in_threadpool(
+            self._record_user_message,
+            conversation_id,
+            content,
+            owner_id,
+        )
         content_parts: list[str] = []
         tool_calls: dict[str, dict[str, Any]] = {}
 
@@ -316,6 +361,7 @@ class AssistantGatewayService:
             final_content,
             tool_call_summaries,
             source_references,
+            owner_id,
         )
         yield {
             "type": "done",
@@ -325,12 +371,21 @@ class AssistantGatewayService:
             "tool_calls": tool_call_summaries,
         }
 
-    def _record_user_message(self, conversation_id: str, content: str) -> list[dict[str, Any]]:
+    def _record_user_message(
+        self,
+        conversation_id: str,
+        content: str,
+        owner_id: int | None = None,
+    ) -> list[dict[str, Any]]:
         """Persist the user turn and return the history Hermes should see."""
         with self._session_factory() as db:
             conversation = (
                 db.query(Conversation)
-                .filter(Conversation.conversation_id == conversation_id, Conversation.is_active.is_(True))
+                .filter(
+                    Conversation.conversation_id == conversation_id,
+                    Conversation.owner_id == owner_id,
+                    Conversation.is_active.is_(True),
+                )
                 .first()
             )
             if conversation is None:
@@ -342,7 +397,10 @@ class AssistantGatewayService:
             }
             if not conversation.title or conversation.title == "New Conversation":
                 updates[Conversation.title] = self._summarize_title(content)
-            db.query(Conversation).filter(Conversation.conversation_id == conversation_id).update(
+            db.query(Conversation).filter(
+                Conversation.conversation_id == conversation_id,
+                Conversation.owner_id == owner_id,
+            ).update(
                 updates,
                 synchronize_session=False,
             )
@@ -357,6 +415,7 @@ class AssistantGatewayService:
         content: str,
         tool_calls: list[dict[str, Any]],
         source_references: list[dict[str, Any]],
+        owner_id: int | None = None,
     ) -> dict[str, Any]:
         with self._session_factory() as db:
             message = Message(
@@ -368,7 +427,10 @@ class AssistantGatewayService:
                 source_references=source_references or None,
             )
             db.add(message)
-            db.query(Conversation).filter(Conversation.conversation_id == conversation_id).update(
+            db.query(Conversation).filter(
+                Conversation.conversation_id == conversation_id,
+                Conversation.owner_id == owner_id,
+            ).update(
                 {Conversation.message_count: func.coalesce(Conversation.message_count, 0) + 1},
                 synchronize_session=False,
             )

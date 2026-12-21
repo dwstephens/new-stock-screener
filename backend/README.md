@@ -28,7 +28,7 @@ Minimum local services:
 - PostgreSQL, configured by `DATABASE_URL`
 - Redis, configured by `REDIS_HOST` / `REDIS_PORT`
 
-Optional keys enable optional workflows only. Core scanning does not require LLM keys. `SERVER_AUTH_PASSWORD` is required for server-style browser login deployments.
+Optional keys enable optional workflows only. Core scanning does not require LLM keys. `SERVER_AUTH_PASSWORD` is the one-time first-administrator bootstrap secret; interactive accounts require an individual password and TOTP authenticator MFA.
 
 Start the API:
 
@@ -46,7 +46,7 @@ On macOS, keep local Celery on the script-managed solo pool. Docker uses Linux p
 
 ## API
 
-All application routes are mounted under `/api/v1` from `app/api/v1/router.py`. Most routes require a server session; `auth` and runtime capability/bootstrap routes are public enough to support login and first-run setup.
+All application routes are mounted under `/api/v1` from `app/api/v1/router.py`. Protected routes require a signed session established only after password and TOTP verification. Watchlists and assistant conversations are scoped to the signed-in account; market data and scan results remain shared. Public auth routes support first-admin setup, invitation acceptance, MFA enrollment, and login. Account invitation and deactivation endpoints require an administrator session.
 
 Interactive docs are disabled by default. For trusted local development:
 

@@ -40,7 +40,7 @@ from ...services.runtime_preferences_service import (
     save_runtime_preferences,
 )
 from ...services.runtime_universe_options import build_runtime_universe_options_payload
-from ...services.server_auth import get_server_auth_status, require_server_session
+from ...services.multi_user_auth import get_auth_status, require_user_session
 from ...services.theme_events import theme_measurement_runtime
 from ...tasks.runtime_bootstrap_tasks import (
     BootstrapDispatchError,
@@ -115,7 +115,7 @@ def get_app_capabilities(
     db: Session = Depends(get_db),
 ) -> AppCapabilitiesResponse:
     """Return frontend capability flags and auth status."""
-    auth = get_server_auth_status(request)
+    auth = get_auth_status(request, db)
     bootstrap_status = get_runtime_bootstrap_status(db)
     market_catalog = get_market_catalog()
     features = settings.capability_flags()
@@ -177,7 +177,7 @@ def get_runtime_activity(
 @router.post(
     "/runtime/bootstrap",
     response_model=RuntimeBootstrapStartResponse,
-    dependencies=[Depends(require_server_session)],
+    dependencies=[Depends(require_user_session)],
 )
 def start_runtime_bootstrap(
     request: RuntimeBootstrapRequest,
@@ -234,7 +234,7 @@ def start_runtime_bootstrap(
 @router.patch(
     "/runtime/markets",
     response_model=RuntimeBootstrapStatusResponse,
-    dependencies=[Depends(require_server_session)],
+    dependencies=[Depends(require_user_session)],
 )
 def update_runtime_markets(
     request: RuntimeMarketsUpdateRequest,

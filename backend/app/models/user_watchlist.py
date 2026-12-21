@@ -12,7 +12,8 @@ class UserWatchlist(Base):
     __tablename__ = "user_watchlists"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(100), nullable=False, unique=True, index=True)
+    name = Column(String(100), nullable=False)
+    owner_id = Column(Integer, ForeignKey("user_accounts.id", ondelete="CASCADE"), nullable=True, index=True)
     description = Column(Text, nullable=True)
     color = Column(String(20), nullable=True)
     position = Column(Integer, nullable=False, default=0)
@@ -20,6 +21,15 @@ class UserWatchlist(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index(
+            "uix_user_watchlist_owner_name",
+            "owner_id",
+            "name",
+            unique=True,
+        ),
+    )
 
 
 class WatchlistItem(Base):

@@ -71,7 +71,7 @@ Compose passes these keys to Hermes, so a changed key takes effect on the next `
 | `API_HOST` | `0.0.0.0` | Server bind address |
 | `API_PORT` | `8000` | Server port |
 | `CORS_ORIGINS` | `http://localhost:5173` (local) | Comma-separated allowed origins |
-| `SERVER_AUTH_PASSWORD` | (empty) | Required for browser login in server/Docker deployments |
+| `SERVER_AUTH_PASSWORD` | (empty) | Required to bootstrap the first administrator; users then sign in with individual passwords and mandatory TOTP MFA |
 | `SERVER_AUTH_SESSION_SECRET` | (empty) | Optional cookie-signing secret. If unset, the backend generates a random one on first start and keeps it in `data/.server_auth_session_secret` (mode 0600); startup fails if that directory is not writable |
 | `SERVER_AUTH_SECURE_COOKIE` | `false` | Force Secure auth cookies; set `true` when TLS terminates at a trusted HTTPS proxy |
 | `SERVER_EXPOSE_API_DOCS` | `false` | Keep `/docs`, `/redoc`, and `/openapi.json` disabled unless you explicitly need them |
@@ -84,7 +84,7 @@ Compose passes these keys to Hermes, so a changed key takes effect on the next `
 |----------|---------|-------------|
 | `DOMAIN` | `stocks.yourdomain.com` | For HTTPS/Caddy scenario only |
 | `CORS_ORIGINS` | `https://stocks.yourdomain.com` | Must match your access URL |
-| `SERVER_AUTH_PASSWORD` | `choose-a-long-random-password` | Required shared password for server login |
+| `SERVER_AUTH_PASSWORD` | `choose-a-long-random-password` | One-time first-administrator bootstrap secret; keep it configured for recovery and legacy MCP clients |
 | `BACKEND_IMAGE` | `ghcr.io/you/stockscreenclaude-backend` | GHCR image (release overlay) |
 | `FRONTEND_IMAGE` | `ghcr.io/you/stockscreenclaude-frontend` | GHCR image (release overlay) |
 | `APP_IMAGE_TAG` | `v1.2.3` | Release tag to deploy |

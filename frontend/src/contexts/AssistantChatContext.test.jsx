@@ -7,6 +7,11 @@ const checkHealth = vi.fn();
 const createConversation = vi.fn();
 const getConversation = vi.fn();
 const sendMessageStream = vi.fn();
+const runtimeAuth = {
+  required: true,
+  authenticated: true,
+  user: null,
+};
 
 vi.mock('../api/assistant', () => ({
   checkHealth: (...args) => checkHealth(...args),
@@ -17,10 +22,7 @@ vi.mock('../api/assistant', () => ({
 
 vi.mock('./RuntimeContext', () => ({
   useRuntime: () => ({
-    auth: {
-      required: true,
-      authenticated: true,
-    },
+    auth: runtimeAuth,
     features: {
       chatbot: true,
     },
@@ -67,6 +69,7 @@ describe('AssistantChatContext', () => {
     createConversation.mockReset();
     getConversation.mockReset();
     sendMessageStream.mockReset();
+    runtimeAuth.user = null;
 
     checkHealth.mockResolvedValue({
       status: 'ok',
@@ -153,7 +156,7 @@ describe('AssistantChatContext', () => {
   });
 
   it('restores the stored conversation on mount', async () => {
-    window.localStorage.setItem('assistant_conversation_id', 'conv-restore');
+    window.localStorage.setItem('assistant_conversation_id:anonymous', 'conv-restore');
     getConversation.mockResolvedValueOnce({
       id: 2,
       conversation_id: 'conv-restore',
@@ -193,6 +196,48 @@ describe('AssistantChatContext', () => {
       expect(screen.getByTestId('message-log')).toHaveTextContent('user:How does breadth look?');
       expect(screen.getByTestId('message-log')).toHaveTextContent('assistant:Breadth remains constructive.');
     });
+  });
+
+  it('switches to the conversation stored for the newly authenticated account', async () => {
+    runtimeAuth.user = { id: 1, role: 'admin' };
+    window.localStorage.setItem('assistant_conversation_id:1', 'admin-conversation');
+    window.localStorage.setItem('assistant_conversation_id:2', 'member-conversation');
+    getConversation.mockImplementation(async (conversationId) => ({
+      conversation_id: conversationId,
+      title: conversationId,
+      messages: [{ role: 'user', content: conversationId }],
+    }));
+
+    const view = renderWithProviders(
+      <AssistantChatProvider>
+        <AssistantConsumer />
+      </AssistantChatProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('message-log')).toHaveTextContent(
+        'user:admin-conversation'
+      );
+    });
+
+    runtimeAuth.user = { id: 2, role: 'user' };
+    view.rerender(
+      <AssistantChatProvider>
+        <AssistantConsumer />
+      </AssistantChatProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('conversation-id')).toHaveTextContent(
+        'member-conversation'
+      );
+      expect(screen.getByTestId('message-log')).toHaveTextContent(
+        'user:member-conversation'
+      );
+    });
+    expect(screen.getByTestId('message-log')).not.toHaveTextContent(
+      'admin-conversation'
+    );
   });
 
   it('keeps live tool-call args visible while streaming', async () => {

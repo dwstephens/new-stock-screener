@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ...database import get_db
+from ...models.auth_account import UserAccount
 from ...schemas.assistant import (
     AssistantConversationCreate,
     AssistantConversationDetailResponse,
@@ -24,6 +25,7 @@ from ...services.assistant_gateway_service import (
     AssistantGatewayService,
     AssistantWatchlistNotFoundError,
 )
+from ...services.multi_user_auth import require_user_session
 
 router = APIRouter()
 
@@ -37,8 +39,13 @@ def create_conversation(
     request: AssistantConversationCreate | None = None,
     db: Session = Depends(get_db),
     gateway: AssistantGatewayService = Depends(_get_assistant_gateway_service),
+    user: UserAccount | None = Depends(require_user_session),
 ):
-    return gateway.create_conversation(db, request.title if request else None)
+    return gateway.create_conversation(
+        db,
+        request.title if request else None,
+        owner_id=user.id if user else None,
+    )
 
 
 @router.get("/conversations", response_model=AssistantConversationListResponse)
@@ -47,8 +54,14 @@ def list_conversations(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     gateway: AssistantGatewayService = Depends(_get_assistant_gateway_service),
+    user: UserAccount | None = Depends(require_user_session),
 ):
-    conversations, total = gateway.list_conversations(db, limit=limit, offset=offset)
+    conversations, total = gateway.list_conversations(
+        db,
+        limit=limit,
+        offset=offset,
+        owner_id=user.id if user else None,
+    )
     return AssistantConversationListResponse(conversations=conversations, total=total)
 
 
@@ -57,8 +70,13 @@ def get_conversation(
     conversation_id: str,
     db: Session = Depends(get_db),
     gateway: AssistantGatewayService = Depends(_get_assistant_gateway_service),
+    user: UserAccount | None = Depends(require_user_session),
 ):
-    conversation = gateway.get_conversation(db, conversation_id)
+    conversation = gateway.get_conversation(
+        db,
+        conversation_id,
+        owner_id=user.id if user else None,
+    )
     if conversation is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return conversation
@@ -70,8 +88,10 @@ def send_message(
     request: AssistantMessageCreate,
     db: Session = Depends(get_db),
     gateway: AssistantGatewayService = Depends(_get_assistant_gateway_service),
+    user: UserAccount | None = Depends(require_user_session),
 ):
-    if not gateway.conversation_is_active(db, conversation_id):
+    owner_id = user.id if user else None
+    if not gateway.conversation_is_active(db, conversation_id, owner_id=owner_id):
         raise HTTPException(status_code=404, detail="Conversation not found")
 
     # FastAPI closes `db` before the body streams, so the stream opens its own sessions.
@@ -80,6 +100,7 @@ def send_message(
             async for chunk in gateway.stream_message(
                 conversation_id=conversation_id,
                 content=request.content,
+                owner_id=owner_id,
             ):
                 yield f"data: {json.dumps(chunk)}\n\n"
         except AssistantGatewayError as exc:

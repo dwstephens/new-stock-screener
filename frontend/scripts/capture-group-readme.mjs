@@ -5,23 +5,20 @@
 import { chromium, expect } from '@playwright/test';
 import { readFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { authenticateWithTotp } from './authenticateWithTotp.mjs';
 
 const root = new URL('../../', import.meta.url);
 const output = new URL('.tmp/group-readme/', root);
 const frontend = process.env.GROUPS_SCREENSHOT_URL || 'http://127.0.0.1:4175';
 const backend = 'http://localhost';
 const snapshot = process.argv[2] ? JSON.parse(await readFile(process.argv[2], 'utf8')) : null;
-const env = await readFile(new URL('.env', root), 'utf8');
-const password = env.match(/^SERVER_AUTH_PASSWORD=(.*)$/m)?.[1].trim().replace(/^["']|["']$/g, '');
-if (!password) throw new Error('Local SERVER_AUTH_PASSWORD is required for screenshot capture');
 await mkdir(output, {recursive:true});
 console.log('Opening screenshot browser');
 const browser = await chromium.launch({headless:true, channel:'chrome'});
 try {
   const context = await browser.newContext({viewport:{width:1600,height:1100}, deviceScaleFactor:1.5, colorScheme:'dark'});
   console.log('Authenticating with local backend');
-  const login = await context.request.post(`${backend}/api/v1/auth/login`, {data:{password}});
-  if (!login.ok()) throw new Error(`Local login failed (${login.status()})`);
+  await authenticateWithTotp(context, backend, fileURLToPath(root));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error=>errors.push(error.message));

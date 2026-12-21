@@ -21,6 +21,18 @@ import { useRuntime } from './RuntimeContext';
 const STORAGE_KEY = 'assistant_conversation_id';
 const AssistantChatContext = createContext(null);
 
+const getConversationStorageKey = (userId) => `${STORAGE_KEY}:${userId ?? 'anonymous'}`;
+
+const readStoredConversationId = (user) => {
+  const scopedKey = getConversationStorageKey(user?.id ?? null);
+  const scopedId = window.localStorage.getItem(scopedKey);
+  if (scopedId || user?.role !== 'admin') return scopedId;
+
+  const legacyId = window.localStorage.getItem(STORAGE_KEY);
+  if (legacyId) window.localStorage.removeItem(STORAGE_KEY);
+  return legacyId;
+};
+
 const summarizeTitle = (content) => {
   const normalized = content.trim().replace(/\s+/g, ' ');
   if (normalized.length <= 60) return normalized;
@@ -39,9 +51,12 @@ const buildStreamingDraft = () => ({
 
 export function AssistantChatProvider({ children }) {
   const { auth, features } = useRuntime();
+  const userId = auth?.user?.id ?? null;
+  const conversationStorageKey = getConversationStorageKey(userId);
+  const [conversationOwnerId, setConversationOwnerId] = useState(userId);
   const [conversationId, setConversationId] = useState(() => {
     if (typeof window === 'undefined') return null;
-    return window.localStorage.getItem(STORAGE_KEY);
+    return readStoredConversationId(auth?.user);
   });
   const [conversationTitle, setConversationTitle] = useState('Assistant');
   const [messages, setMessages] = useState([]);
@@ -53,7 +68,8 @@ export function AssistantChatProvider({ children }) {
   const draftFrameRef = useRef(0);
   const sendingRef = useRef(false);
   const mountedRef = useRef(true);
-  const initialConversationIdRef = useRef(conversationId);
+  const shouldLoadInitialConversationRef = useRef(true);
+  const conversationLoadVersionRef = useRef(0);
   const assistantEnabled = Boolean(features?.chatbot);
   const authSatisfied = !auth?.required || Boolean(auth?.authenticated);
 
@@ -79,12 +95,13 @@ export function AssistantChatProvider({ children }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (conversationOwnerId !== userId) return;
     if (conversationId) {
-      window.localStorage.setItem(STORAGE_KEY, conversationId);
+      window.localStorage.setItem(conversationStorageKey, conversationId);
       return;
     }
-    window.localStorage.removeItem(STORAGE_KEY);
-  }, [conversationId]);
+    window.localStorage.removeItem(conversationStorageKey);
+  }, [conversationId, conversationOwnerId, conversationStorageKey, userId]);
 
   const resetDraft = useCallback(() => {
     cancelAnimationFrame(draftFrameRef.current);
@@ -109,6 +126,7 @@ export function AssistantChatProvider({ children }) {
   }, []);
 
   const loadConversation = useCallback(async (targetConversationId) => {
+    const loadVersion = ++conversationLoadVersionRef.current;
     if (abortRef.current) {
       abortRef.current();
       resetDraft();
@@ -123,28 +141,52 @@ export function AssistantChatProvider({ children }) {
     setIsLoadingConversation(true);
     try {
       const conversation = await getConversation(targetConversationId);
+      if (loadVersion !== conversationLoadVersionRef.current) return null;
       setConversationId(conversation.conversation_id);
       setConversationTitle(conversation.title || 'Assistant');
       setMessages(conversation.messages || []);
       return conversation;
     } catch (error) {
-      if (error?.response?.status === 404) {
+      if (loadVersion === conversationLoadVersionRef.current && error?.response?.status === 404) {
         setConversationId(null);
         setConversationTitle('Assistant');
         setMessages([]);
       }
       throw error;
     } finally {
-      setIsLoadingConversation(false);
+      if (loadVersion === conversationLoadVersionRef.current) {
+        setIsLoadingConversation(false);
+      }
     }
   }, [resetDraft]);
 
   useEffect(() => {
-    const initialConversationId = initialConversationIdRef.current;
-    initialConversationIdRef.current = null;
-    if (!initialConversationId) return;
-    loadConversation(initialConversationId).catch(() => {});
-  }, [loadConversation]);
+    if (conversationOwnerId !== userId) {
+      abortRef.current?.();
+      resetDraft();
+      setMessages([]);
+      setConversationTitle('Assistant');
+      setIsLoadingConversation(false);
+      const nextConversationId = typeof window === 'undefined'
+        ? null
+        : readStoredConversationId(auth?.user);
+      setConversationId(nextConversationId);
+      setConversationOwnerId(userId);
+      loadConversation(nextConversationId).catch(() => {});
+      return;
+    }
+
+    if (!shouldLoadInitialConversationRef.current) return;
+    shouldLoadInitialConversationRef.current = false;
+    if (conversationId) loadConversation(conversationId).catch(() => {});
+  }, [
+    auth?.user,
+    conversationId,
+    conversationOwnerId,
+    loadConversation,
+    resetDraft,
+    userId,
+  ]);
 
   const ensureConversation = useCallback(async () => {
     if (conversationId) return conversationId;

@@ -11,7 +11,7 @@ Covers **12 markets** — US, mainland China A-shares, Hong Kong, Japan, Korea, 
 
 ## First Launch
 
-Server deployments can require browser login before protected API routes are available. Set `SERVER_AUTH_PASSWORD`, open the app, and sign in with the shared password.
+Server deployments require individual accounts and authenticator-app MFA. On the first visit to a fresh or upgraded database, use `SERVER_AUTH_PASSWORD` once to create the first administrator, then enroll TOTP and save the recovery codes. Administrators invite other users with `POST /api/v1/auth/invitations`; every invitee must set a password and complete TOTP enrollment before accessing the app.
 
 On a fresh database the app opens to **first-run market bootstrap**:
 

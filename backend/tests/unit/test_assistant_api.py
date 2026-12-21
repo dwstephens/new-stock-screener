@@ -56,6 +56,7 @@ async def client():
     test_app.include_router(assistant_api.router, prefix="/api/v1/assistant")
     test_app.dependency_overrides[assistant_api.get_db] = override_get_db
     test_app.dependency_overrides[assistant_api._get_assistant_gateway_service] = lambda: gateway
+    test_app.dependency_overrides[assistant_api.require_user_session] = lambda: None
 
     transport = httpx.ASGITransport(app=test_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as async_client:
@@ -136,6 +137,7 @@ async def test_send_message_returns_http_404_for_inactive_conversation():
     test_app.include_router(assistant_api.router, prefix="/api/v1/assistant")
     test_app.dependency_overrides[assistant_api.get_db] = override_get_db
     test_app.dependency_overrides[assistant_api._get_assistant_gateway_service] = lambda: gateway
+    test_app.dependency_overrides[assistant_api.require_user_session] = lambda: None
 
     transport = httpx.ASGITransport(app=test_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as async_client:
@@ -202,6 +204,7 @@ async def guarded_request_session():
     test_app.include_router(assistant_api.router, prefix="/api/v1/assistant")
     test_app.dependency_overrides[assistant_api.get_db] = override_get_db
     test_app.dependency_overrides[assistant_api._get_assistant_gateway_service] = lambda: gateway
+    test_app.dependency_overrides[assistant_api.require_user_session] = lambda: None
 
     transport = httpx.ASGITransport(app=test_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as async_client:

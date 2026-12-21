@@ -49,6 +49,7 @@ from .chatbot import Conversation, Message
 from .market_scan import ScanWatchlist
 from .user_theme import UserTheme, UserThemeSubgroup, UserThemeStock
 from .user_watchlist import UserWatchlist, WatchlistItem
+from .auth_account import AuthInvitation, AuthSystemState, UserAccount
 from .ticker_validation import TickerValidationLog
 from .filter_preset import FilterPreset
 from .institutional_ownership import InstitutionalOwnershipHistory
@@ -321,6 +322,9 @@ __all__ = [
     # User Watchlists
     "UserWatchlist",
     "WatchlistItem",
+    "AuthInvitation",
+    "AuthSystemState",
+    "UserAccount",
     # Ticker Validation
     "TickerValidationLog",
     # Filter Presets

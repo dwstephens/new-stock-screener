@@ -35,7 +35,7 @@ ENABLED_MARKETS=US,HK,JP,TW,KR scripts/docker-compose-enabled-markets.sh up
 ENABLED_MARKETS=US,HK,JP,TW,KR scripts/docker-compose-enabled-markets.sh down
 ```
 
-Open the app at the deployment URL and sign in with `SERVER_AUTH_PASSWORD`. The wrapper prints the resolved `ENABLED_MARKETS` and `COMPOSE_PROFILES` before running.
+Open the app at the deployment URL. On first launch initialize the administrator with `SERVER_AUTH_PASSWORD` and enroll TOTP; later sign-ins require that account's password and authenticator code. The wrapper prints the resolved `ENABLED_MARKETS` and `COMPOSE_PROFILES` before running.
 
 ### Options
 

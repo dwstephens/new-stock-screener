@@ -337,6 +337,33 @@ def test_get_conversation_orders_tied_timestamps_by_id(session_factory, assistan
     assert [message.id for message in loaded.messages] == sorted(message.id for message in loaded.messages)
 
 
+def test_conversations_are_scoped_to_their_owner(session_factory, assistant_settings):
+    service = AssistantGatewayService(
+        app_settings=assistant_settings,
+        session_factory=session_factory,
+    )
+
+    with session_factory() as db:
+        first = service.create_conversation(db, "First user's chat", owner_id=101)
+        service.create_conversation(db, "Second user's chat", owner_id=202)
+
+        first_conversations, first_total = service.list_conversations(
+            db,
+            limit=20,
+            offset=0,
+            owner_id=101,
+        )
+        hidden = service.get_conversation(
+            db,
+            first.conversation_id,
+            owner_id=202,
+        )
+
+    assert first_total == 1
+    assert [row.title for row in first_conversations] == ["First user's chat"]
+    assert hidden is None
+
+
 def _hermes_client(handler):
     return lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler))
 

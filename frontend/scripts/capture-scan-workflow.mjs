@@ -6,12 +6,13 @@
 // Breadth is left out because a fresh stack only has a few sessions of
 // point-in-time universe history, so its chart is nearly empty.
 //
-// Auth: reads SERVER_AUTH_PASSWORD from repo-root .env, POSTs login so the
-// session cookie rides in the Playwright context. Override host with SITE_URL.
+// Auth: reads SCREENSHOT_AUTH_* credentials from the environment or repo-root
+// .env and signs in with TOTP. Override host with SITE_URL.
 import { chromium } from 'playwright';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { authenticateWithTotp } from './authenticateWithTotp.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -22,12 +23,6 @@ const VIEWPORT = { width: 1440, height: 900 };
 mkdirSync(OUT_DIR, { recursive: true });
 for (const f of readdirSync(OUT_DIR)) if (f.endsWith('.webm')) rmSync(path.join(OUT_DIR, f));
 
-const readPassword = () => {
-  const m = readFileSync(path.join(ROOT, '.env'), 'utf8').match(/^SERVER_AUTH_PASSWORD=(.*)$/m);
-  if (!m) throw new Error('SERVER_AUTH_PASSWORD not found in .env');
-  return m[1].trim().replace(/^["']|["']$/g, '');
-};
-
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
   viewport: VIEWPORT,
@@ -35,10 +30,7 @@ const context = await browser.newContext({
   colorScheme: 'dark',
   recordVideo: { dir: OUT_DIR, size: VIEWPORT },
 });
-await context.request.post(`${BASE}/api/v1/auth/login`, {
-  headers: { 'Content-Type': 'application/json' },
-  data: { password: readPassword() },
-});
+await authenticateWithTotp(context, BASE, ROOT);
 // The dashboard does a slow cold data load (~15s of spinner). Warm the server
 // cache on a throwaway page first (its own video file is discarded), so the
 // recorded tour renders content immediately instead of spinners.

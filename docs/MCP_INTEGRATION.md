@@ -99,9 +99,8 @@ one of:
 - `Authorization: Bearer <MCP_API_KEY>` or `x-mcp-api-key: <MCP_API_KEY>` (when `MCP_API_KEY` is set; scoped to `/mcp` only and never accepted on `/api/v1/*`)
 - `Authorization: Bearer <SERVER_AUTH_PASSWORD>` (when `SERVER_AUTH_ENABLED=true`)
 - `x-server-auth: <SERVER_AUTH_PASSWORD>` (when `SERVER_AUTH_ENABLED=true`)
-- the session cookie from `POST /api/v1/auth/login` (when `SERVER_AUTH_ENABLED=true`)
 
-A missing or wrong secret is `401`.
+A missing or wrong secret is `401`. MCP transport credentials are separate from browser/API account sign-in, which always requires an individual password and MFA. Prefer the scoped `MCP_API_KEY` for machine clients.
 
 ## Runs per Market
 

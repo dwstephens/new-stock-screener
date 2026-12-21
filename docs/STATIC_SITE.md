@@ -33,7 +33,7 @@ Use the live app when you need interactive backend workflows.
 | Area | Static Site | Live App |
 |------|-------------|----------|
 | Data | Pre-exported daily JSON bundles | PostgreSQL-backed runtime with live refresh workers |
-| Auth | None | Optional/required server password session |
+| Auth | None | Mandatory per-user password plus TOTP MFA |
 | Scan | Read-only exported results | User-triggered multi-screener scans |
 | Watchlists | Snapshot display only | CRUD, folders, ordering, chart actions |
 | Themes | Snapshot display only when exported | Pipeline runs, review queues, alerts, source controls |

@@ -76,16 +76,11 @@ source ./scripts/activate_backend.sh
 
 ### Verify
 
-Login:
+On a fresh database, visit `http://localhost:5173` and initialize the first administrator with `SERVER_AUTH_PASSWORD`. Enroll an authenticator app and save the recovery codes. Subsequent sign-ins use the account email, password, and TOTP code.
 
-```bash
-curl -i -c cookies.txt \
-  -X POST http://localhost:8000/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"password":"<PASSWORD>"}'
-```
+Administrators issue invitation tokens through `POST /api/v1/auth/invitations`; the invitee enters the token on the sign-in screen and completes MFA enrollment.
 
-Query scans:
+To verify a protected API route, first sign in through the browser so its HTTP-only session cookie is present:
 
 ```bash
 curl -b cookies.txt \

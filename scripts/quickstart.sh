@@ -120,7 +120,7 @@ PY
 )"
 # Show it now: once saved, a retry after a failed start treats it as existing.
 if [[ -n "$NEW_PASSWORD" ]]; then
-  echo "Generated login password: $NEW_PASSWORD  (saved in $ENV_FILE as SERVER_AUTH_PASSWORD)"
+  echo "Generated first-admin bootstrap secret: $NEW_PASSWORD  (saved in $ENV_FILE as SERVER_AUTH_PASSWORD)"
 fi
 
 # The backend runs as uid 1000 and writes to the ./data bind mount. Docker
@@ -177,9 +177,9 @@ echo
 echo "StockScreen is running ($TAG):"
 echo "$URL"
 if [[ -n "$NEW_PASSWORD" ]]; then
-  echo "Login password: $NEW_PASSWORD  (saved in $ENV_FILE as SERVER_AUTH_PASSWORD)"
+  echo "First-admin bootstrap secret: $NEW_PASSWORD  (saved in $ENV_FILE as SERVER_AUTH_PASSWORD)"
 else
-  echo "Login password: SERVER_AUTH_PASSWORD in $ENV_FILE"
+  echo "First-admin bootstrap secret: SERVER_AUTH_PASSWORD in $ENV_FILE"
 fi
-echo "First launch opens a setup screen: pick a market and start the data bootstrap."
+echo "First launch: create the administrator, enroll TOTP, then choose a market and start data bootstrap."
 echo "Stop:    ${COMPOSE[*]} down"

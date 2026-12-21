@@ -10,9 +10,8 @@
 # into patchy speckle. A flat global palette with dither=none keeps the darks
 # uniform; gifsicle -O3 --lossy then claws back the size ffmpeg's GIF encoder loses.
 #
-# Auth: scripts/capture-scan-workflow.mjs reads SERVER_AUTH_PASSWORD from the
-# repo-root .env and POSTs the login so the session cookie rides in the browser
-# context. Override the target host with SITE_URL.
+# Auth: scripts/capture-scan-workflow.mjs reads SCREENSHOT_AUTH_* credentials
+# from the environment or repo-root .env and signs in with TOTP. Override SITE_URL.
 #
 # Requirements:
 #   - node 18+ with frontend/node_modules/playwright present

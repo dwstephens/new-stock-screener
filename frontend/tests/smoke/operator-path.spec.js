@@ -27,7 +27,8 @@ const defaultCapabilities = (authenticated) => ({
     required: true,
     configured: true,
     authenticated,
-    mode: 'session_cookie',
+    bootstrap_required: false,
+    mode: 'multi_user_totp',
     message: null,
   },
   scan_defaults: defaultScanDefaults,
@@ -85,7 +86,7 @@ const ensureLoginVisible = async (page) => {
   await expect(loginTitle).toBeVisible({ timeout: 20000 });
 };
 
-test('single-tenant operator smoke path (assistant -> scan -> themes review -> auth expiry -> relogin)', async ({ page }) => {
+test('multi-user operator smoke path (assistant -> scan -> themes review -> auth expiry -> relogin)', async ({ page }) => {
   let authenticated = false;
   let expireNextScanRequest = false;
   let latestScanId = 'scan-smoke';
@@ -603,7 +604,9 @@ test('single-tenant operator smoke path (assistant -> scan -> themes review -> a
   await page.goto('/');
   await ensureLoginVisible(page);
 
-  await page.getByLabel('Server password').fill('smoke-password');
+  await page.getByLabel('Email').fill('operator@example.com');
+  await page.getByLabel('Password').fill('smoke-account-password');
+  await page.getByLabel('Authenticator or recovery code').fill('123456');
   await page.getByRole('button', { name: 'Sign in' }).click();
 
   await page.goto('/chatbot');
@@ -643,7 +646,9 @@ test('single-tenant operator smoke path (assistant -> scan -> themes review -> a
   await page.getByRole('button', { name: 'Scan' }).click();
   await ensureLoginVisible(page);
 
-  await page.getByLabel('Server password').fill('smoke-password');
+  await page.getByLabel('Email').fill('operator@example.com');
+  await page.getByLabel('Password').fill('smoke-account-password');
+  await page.getByLabel('Authenticator or recovery code').fill('123456');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.goto('/scan');
   await expect(page.getByRole('button', { name: 'Scan' })).toBeVisible();

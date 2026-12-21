@@ -40,7 +40,7 @@ bash ./scripts/docker-compose-enabled-markets.sh up -d
 
 If Python is installed under a different command or path, set `STOCKSCREEN_PYTHON` to that executable instead.
 
-Open [http://localhost](http://localhost) and sign in with `SERVER_AUTH_PASSWORD`.
+Open [http://localhost](http://localhost), create the first administrator with `SERVER_AUTH_PASSWORD`, and enroll an authenticator app. After setup, sign in with the account email, password, and current TOTP code.
 
 The market workers consume the queues of every market in `ENABLED_MARKETS`. For example, changing the value to `US,HK` and running the command again recreates them with the US and Hong Kong queues while retaining the shared services.
 

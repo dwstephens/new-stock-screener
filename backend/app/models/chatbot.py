@@ -14,6 +14,7 @@ class Conversation(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     conversation_id = Column(String(36), nullable=False, unique=True, index=True)  # UUID
+    owner_id = Column(Integer, ForeignKey("user_accounts.id", ondelete="CASCADE"), nullable=True, index=True)
 
     # Metadata
     title = Column(String(200))  # Auto-generated from first message

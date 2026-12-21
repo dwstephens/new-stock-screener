@@ -31,8 +31,10 @@ class AppAuthStatusResponse(BaseModel):
     required: bool = False
     configured: bool = True
     authenticated: bool = True
-    mode: str = "session_cookie"
+    bootstrap_required: bool = False
+    mode: str = "multi_user_totp"
     message: str | None = None
+    user: dict[str, int | str] | None = None
 
 
 class MarketCapabilitiesResponse(BaseModel):

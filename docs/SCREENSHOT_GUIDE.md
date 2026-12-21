@@ -278,7 +278,7 @@ When the UI changes significantly:
 
 ## Automated Live-App Capture (screenshots + hero GIF)
 
-The README screenshots and the hero `scan-workflow.gif` are regenerated from a **live full-app deployment** (not the static demo) via three Playwright scripts (the breadth images are the exception; see the note below). They authenticate by reading `SERVER_AUTH_PASSWORD` from the repo-root `.env` and POSTing `/api/v1/auth/login`, so the server session cookie rides in the browser context — the password is never printed or passed on the command line.
+The README screenshots and the hero `scan-workflow.gif` are regenerated from a **live full-app deployment** (not the static demo) via three Playwright scripts (the breadth images are the exception; see the note below). They read `SCREENSHOT_AUTH_EMAIL`, `SCREENSHOT_AUTH_PASSWORD`, and `SCREENSHOT_AUTH_TOTP_SECRET` from the environment or repo-root `.env`, generate a current TOTP code, and sign in through `/api/v1/auth/login`. Keep these values private; the scripts do not print them.
 
 ```bash
 # one-time setup

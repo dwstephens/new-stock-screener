@@ -1,8 +1,7 @@
 // Capture refreshed README screenshots from the live full app.
 //
-// Auth: reads SERVER_AUTH_PASSWORD from the repo-root .env and POSTs the login
-// so the session cookie rides along in the Playwright context (password is never
-// logged). Override the target host with SITE_URL.
+// Auth: reads SCREENSHOT_AUTH_* credentials from the environment or repo-root
+// .env and logs in with TOTP. Override the target host with SITE_URL.
 //
 // Usage (from frontend/):
 //   node scripts/capture-live-readme.mjs
@@ -10,9 +9,10 @@
 // Output: PNG/JPEG files in .tmp/readme-shots/ for review, then promote the good
 // ones into docs/screenshots/.
 import { chromium } from 'playwright';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { authenticateWithTotp } from './authenticateWithTotp.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -20,13 +20,6 @@ const OUT = path.join(ROOT, '.tmp', 'readme-shots');
 mkdirSync(OUT, { recursive: true });
 
 const BASE = process.env.SITE_URL || 'https://openclaws-macbook-pro.mink-company.ts.net';
-const readPassword = () => {
-  const env = readFileSync(path.join(ROOT, '.env'), 'utf8');
-  const m = env.match(/^SERVER_AUTH_PASSWORD=(.*)$/m);
-  if (!m) throw new Error('SERVER_AUTH_PASSWORD not found in .env');
-  return m[1].trim().replace(/^["']|["']$/g, '');
-};
-
 const VIEWPORT = { width: 1440, height: 900 };
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
@@ -34,11 +27,8 @@ const context = await browser.newContext({
   deviceScaleFactor: 2, // retina-crisp PNGs
   colorScheme: 'dark',
 });
-const login = await context.request.post(`${BASE}/api/v1/auth/login`, {
-  headers: { 'Content-Type': 'application/json' },
-  data: { password: readPassword() },
-});
-console.log('login:', login.status());
+await authenticateWithTotp(context, BASE, ROOT);
+console.log('Authenticated screenshot account');
 
 const page = await context.newPage();
 const dwell = (ms) => page.waitForTimeout(ms);

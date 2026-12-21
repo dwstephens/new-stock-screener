@@ -103,7 +103,7 @@ wait_for_assistant_available() {
   local last_payload=""
   for attempt in $(seq 1 "${ASSISTANT_HEALTH_MAX_ATTEMPTS}"); do
     local payload
-    payload="$(curl -fsS -H "x-server-auth: ${SERVER_AUTH_PASSWORD}" "$url" 2>/dev/null || true)"
+    payload="$(curl -fsS -b "$COOKIE_JAR" "$url" 2>/dev/null || true)"
     if [[ -n "$payload" ]]; then
       last_payload="$payload"
       if python3 - "$payload" <<'PY'
@@ -126,7 +126,39 @@ PY
   return 1
 }
 
+totp_code() {
+  python3 -c '
+import base64,hashlib,hmac,sys,time
+secret=sys.argv[1]
+key=base64.b32decode(secret + "=" * (-len(secret) % 8))
+counter=int(time.time() // 30)
+digest=hmac.new(key,counter.to_bytes(8,"big"),hashlib.sha1).digest()
+offset=digest[-1] & 15
+value=int.from_bytes(digest[offset:offset+4],"big") & 0x7fffffff
+print(f"{value % 1000000:06d}")
+' "$1"
+}
+
 wait_for_url "http://127.0.0.1:${FRONTEND_PORT}/nginx-health" "frontend"
+wait_for_url "http://127.0.0.1:${FRONTEND_PORT}/api/v1/app-capabilities" "backend API"
+
+BOOTSTRAP_BODY="$(python3 -c 'import json,sys; print(json.dumps({
+    "server_password":sys.argv[1],
+    "email":"assistant-smoke@example.invalid",
+    "password":"assistant-smoke-account-password",
+}))' "$SERVER_AUTH_PASSWORD")"
+BOOTSTRAP_PAYLOAD="$(curl -fsS -H 'Content-Type: application/json' \
+  -d "$BOOTSTRAP_BODY" \
+  "http://127.0.0.1:${FRONTEND_PORT}/api/v1/auth/bootstrap")"
+ENROLLMENT_BODY="$(python3 -c 'import json,sys; payload=json.loads(sys.argv[1]); print(json.dumps({
+    "enrollment_token":payload["enrollment_token"],
+    "code":sys.argv[2],
+}))' "$BOOTSTRAP_PAYLOAD" "$(totp_code "$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["secret"])' "$BOOTSTRAP_PAYLOAD")")")"
+LOGIN_PAYLOAD="$(curl -fsS -c "$COOKIE_JAR" -H 'Content-Type: application/json' \
+  -d "$ENROLLMENT_BODY" \
+  "http://127.0.0.1:${FRONTEND_PORT}/api/v1/auth/mfa/enrollment/complete")"
+assert_json_field_equals "$LOGIN_PAYLOAD" "authenticated" "true"
+
 wait_for_assistant_available
 
 docker compose --env-file "$ENV_FILE" --profile assistant exec -T hermes \
@@ -138,17 +170,10 @@ docker compose --env-file "$ENV_FILE" --profile assistant exec -T hermes \
     && ! grep -q "smoke-password" /opt/data/config.yaml'
 
 HEALTH_PAYLOAD="$(curl -fsS \
-  -H "x-server-auth: ${SERVER_AUTH_PASSWORD}" \
+  -b "$COOKIE_JAR" \
   "http://127.0.0.1:${FRONTEND_PORT}/api/v1/assistant/health")"
 assert_json_field_equals "$HEALTH_PAYLOAD" "available" "true"
 assert_json_field_equals "$HEALTH_PAYLOAD" "status" "healthy"
-
-LOGIN_PAYLOAD="$(curl -fsS \
-  -c "$COOKIE_JAR" \
-  -H "Content-Type: application/json" \
-  -d "{\"password\":\"${SERVER_AUTH_PASSWORD}\"}" \
-  "http://127.0.0.1:${FRONTEND_PORT}/api/v1/auth/login")"
-assert_json_field_equals "$LOGIN_PAYLOAD" "authenticated" "true"
 
 CONVERSATION_PAYLOAD="$(curl -fsS \
   -b "$COOKIE_JAR" \

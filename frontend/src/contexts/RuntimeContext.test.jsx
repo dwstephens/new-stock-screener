@@ -17,6 +17,9 @@ const {
   getAppCapabilities,
   loginServer,
   logoutServer,
+  bootstrapAdmin,
+  acceptInvitation,
+  completeMfaEnrollment,
   startRuntimeBootstrap,
   setUnauthorizedResponseHandler,
   updateRuntimeMarkets,
@@ -24,6 +27,9 @@ const {
   getAppCapabilities: vi.fn(),
   loginServer: vi.fn(),
   logoutServer: vi.fn(),
+  bootstrapAdmin: vi.fn(),
+  acceptInvitation: vi.fn(),
+  completeMfaEnrollment: vi.fn(),
   startRuntimeBootstrap: vi.fn(),
   setUnauthorizedResponseHandler: vi.fn(),
   updateRuntimeMarkets: vi.fn(),
@@ -42,6 +48,9 @@ vi.mock('../api/appRuntime', () => ({
 vi.mock('../api/auth', () => ({
   loginServer: (...args) => loginServer(...args),
   logoutServer: (...args) => logoutServer(...args),
+  bootstrapAdmin: (...args) => bootstrapAdmin(...args),
+  acceptInvitation: (...args) => acceptInvitation(...args),
+  completeMfaEnrollment: (...args) => completeMfaEnrollment(...args),
 }));
 
 vi.mock('../api/breadth', () => ({

@@ -50,7 +50,9 @@ This starts PostgreSQL, Redis, the Backend API, the Celery workers, and the Fron
 
 > **Note:** Local backups are now opt-in so the default laptop stack stays lighter. Start `db-backup` with `COMPOSE_PROFILES=backup scripts/docker-compose-enabled-markets.sh up -d db-backup` (or add the profile in a local override) when you want local `pg_dump` snapshots under `./data/backups`.
 
-> **Note:** This local quick start reads environment variables from `.env` in the project root. The production examples below pass `--env-file .env.docker` explicitly. `SERVER_AUTH_PASSWORD` is required for server access, and LLM API keys are required for chatbot features.
+> **Note:** This local quick start reads environment variables from `.env` in the project root. The production examples below pass `--env-file .env.docker` explicitly. `SERVER_AUTH_PASSWORD` is used only to initialize the first administrator; every account must enroll an authenticator app and use TOTP MFA. LLM API keys are required for chatbot features.
+
+On the first visit to a fresh or upgraded database, create the administrator using `SERVER_AUTH_PASSWORD`, set an account password (minimum 12 characters), and enroll an authenticator app. After saving the one-time recovery codes, invite additional users through the authenticated `POST /api/v1/auth/invitations` endpoint. Invitation tokens expire after 24 hours; share each token securely with its intended user. Each user sets their own password and must finish TOTP enrollment before accessing the app.
 
 ## Homelab (Behind Reverse Proxy)
 

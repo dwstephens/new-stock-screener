@@ -38,7 +38,6 @@ from ...services.symbol_format import normalize_symbol
 from ...services.watchlist_capacity import (
     WatchlistCapacityError,
     check_watchlist_capacity,
-    lock_watchlist,
 )
 from ...services.watchlist_import_service import (
     parse_watchlist_import_tokens,
@@ -87,13 +86,35 @@ def _watchlist_item_count(db: Session, watchlist_id: int) -> int:
     ).scalar()
 
 
+def _owner_filter(db: Session):
+    owner_id = db.info.get("auth_user_id")
+    if owner_id is None:
+        return UserWatchlist.owner_id.is_(None)
+    return UserWatchlist.owner_id == owner_id
+
+
+def _owned_watchlist(db: Session, watchlist_id: int, *, lock: bool = False):
+    query = db.query(UserWatchlist).filter(
+        UserWatchlist.id == watchlist_id,
+        _owner_filter(db),
+    )
+    if lock:
+        query = query.with_for_update()
+    return query.first()
+
+
 # ================= Watchlist CRUD =================
 
 @router.get("", response_model=WatchlistListResponse, include_in_schema=False)
 @router.get("/", response_model=WatchlistListResponse)
 def list_watchlists(db: Session = Depends(get_db)):
     """Get all user watchlists ordered by position."""
-    watchlists = db.query(UserWatchlist).order_by(UserWatchlist.position).all()
+    watchlists = (
+        db.query(UserWatchlist)
+        .filter(_owner_filter(db))
+        .order_by(UserWatchlist.position)
+        .all()
+    )
     return WatchlistListResponse(
         watchlists=[WatchlistResponse.model_validate(w) for w in watchlists],
         total=len(watchlists)
@@ -122,7 +143,9 @@ def get_watchlist_memberships(
     memberships = {symbol: [] for symbol in normalized_symbols}
     rows = (
         db.query(WatchlistItem.symbol, WatchlistItem.watchlist_id)
+        .join(UserWatchlist, UserWatchlist.id == WatchlistItem.watchlist_id)
         .filter(WatchlistItem.symbol.in_(normalized_symbols))
+        .filter(_owner_filter(db))
         .order_by(WatchlistItem.watchlist_id)
         .all()
     )
@@ -136,17 +159,28 @@ def get_watchlist_memberships(
 @router.post("/", response_model=WatchlistResponse)
 def create_watchlist(data: WatchlistCreate, db: Session = Depends(get_db)):
     """Create a new watchlist."""
-    existing = db.query(UserWatchlist).filter(UserWatchlist.name == data.name).first()
+    owner_id = db.info.get("auth_user_id")
+    existing = (
+        db.query(UserWatchlist)
+        .filter(_owner_filter(db), UserWatchlist.name == data.name)
+        .first()
+    )
     if existing:
         raise HTTPException(status_code=400, detail="Watchlist with this name already exists")
 
-    max_pos = db.query(func.max(UserWatchlist.position)).scalar() or -1
+    max_pos = (
+        db.query(func.max(UserWatchlist.position))
+        .filter(_owner_filter(db))
+        .scalar()
+        or -1
+    )
 
     watchlist = UserWatchlist(
         name=data.name,
         description=data.description,
         color=data.color,
-        position=max_pos + 1
+        position=max_pos + 1,
+        owner_id=owner_id,
     )
     db.add(watchlist)
     db.commit()
@@ -169,7 +203,10 @@ def reorder_watchlists(
     """Reorder watchlists by updating their position values."""
     positions = _positions_by_id(reorder_data.watchlist_ids)
     if positions:
-        for watchlist in db.query(UserWatchlist).filter(UserWatchlist.id.in_(positions)):
+        for watchlist in (
+            db.query(UserWatchlist)
+            .filter(UserWatchlist.id.in_(positions), _owner_filter(db))
+        ):
             watchlist.position = positions[watchlist.id]
     db.commit()
     return {"status": "reordered"}
@@ -178,7 +215,7 @@ def reorder_watchlists(
 @router.put("/{watchlist_id}", response_model=WatchlistResponse)
 def update_watchlist(watchlist_id: int, updates: WatchlistUpdate, db: Session = Depends(get_db)):
     """Update watchlist properties."""
-    watchlist = db.query(UserWatchlist).filter(UserWatchlist.id == watchlist_id).first()
+    watchlist = _owned_watchlist(db, watchlist_id)
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
@@ -201,7 +238,7 @@ def update_watchlist(watchlist_id: int, updates: WatchlistUpdate, db: Session = 
 @router.delete("/{watchlist_id}")
 def delete_watchlist(watchlist_id: int, db: Session = Depends(get_db)):
     """Delete a watchlist, its items (cascade) and its daily scans."""
-    watchlist = db.query(UserWatchlist).filter(UserWatchlist.id == watchlist_id).first()
+    watchlist = _owned_watchlist(db, watchlist_id)
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
@@ -221,6 +258,8 @@ def delete_watchlist(watchlist_id: int, db: Session = Depends(get_db)):
 @router.get("/{watchlist_id}/symbols", response_model=WatchlistSymbolsResponse)
 def get_watchlist_symbols(watchlist_id: int, db: Session = Depends(get_db)):
     """Get a watchlist's symbols in display order, without market data."""
+    if _owned_watchlist(db, watchlist_id) is None:
+        raise HTTPException(status_code=404, detail="Watchlist not found")
     symbols = watchlist_symbols(db, watchlist_id)
     if symbols is None:
         raise HTTPException(status_code=404, detail="Watchlist not found")
@@ -235,7 +274,7 @@ def get_watchlist_data(watchlist_id: int, db: Session = Depends(get_db)):
     Get complete watchlist data with items, sparklines, and price changes.
     Computes min/max bounds across ALL items for bar chart scaling.
     """
-    watchlist = db.query(UserWatchlist).filter(UserWatchlist.id == watchlist_id).first()
+    watchlist = _owned_watchlist(db, watchlist_id)
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
@@ -294,6 +333,8 @@ def get_watchlist_stewardship(
     service: WatchlistStewardshipService = Depends(_get_watchlist_stewardship_service),
 ):
     """Get deterministic stewardship for one watchlist."""
+    if _owned_watchlist(db, watchlist_id) is None:
+        raise HTTPException(status_code=404, detail="Watchlist not found")
 
     try:
         return service.get_watchlist_stewardship(
@@ -460,7 +501,7 @@ def add_item(
     db: Session = Depends(get_db)
 ):
     """Add a stock to a watchlist."""
-    watchlist = lock_watchlist(db, watchlist_id)
+    watchlist = _owned_watchlist(db, watchlist_id, lock=True)
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
@@ -513,7 +554,7 @@ def bulk_add_items(
     db: Session = Depends(get_db)
 ):
     """Add multiple stocks at once to a watchlist."""
-    watchlist = lock_watchlist(db, watchlist_id)
+    watchlist = _owned_watchlist(db, watchlist_id, lock=True)
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
@@ -586,7 +627,7 @@ def import_items(
 ):
     """Import symbols from pasted text or CSV with partial-success feedback."""
 
-    watchlist = lock_watchlist(db, watchlist_id)
+    watchlist = _owned_watchlist(db, watchlist_id, lock=True)
     if not watchlist:
         raise HTTPException(status_code=404, detail="Watchlist not found")
 
@@ -674,7 +715,12 @@ def update_item(
     db: Session = Depends(get_db)
 ):
     """Update item properties."""
-    item = db.query(WatchlistItem).filter(WatchlistItem.id == item_id).first()
+    item = (
+        db.query(WatchlistItem)
+        .join(UserWatchlist, UserWatchlist.id == WatchlistItem.watchlist_id)
+        .filter(WatchlistItem.id == item_id, _owner_filter(db))
+        .first()
+    )
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
@@ -693,7 +739,12 @@ def update_item(
 @router.delete("/items/{item_id}")
 def remove_item(item_id: int, db: Session = Depends(get_db)):
     """Remove an item from a watchlist."""
-    item = db.query(WatchlistItem).filter(WatchlistItem.id == item_id).first()
+    item = (
+        db.query(WatchlistItem)
+        .join(UserWatchlist, UserWatchlist.id == WatchlistItem.watchlist_id)
+        .filter(WatchlistItem.id == item_id, _owner_filter(db))
+        .first()
+    )
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
@@ -709,6 +760,8 @@ def reorder_items(
     db: Session = Depends(get_db)
 ):
     """Reorder items within a watchlist."""
+    if _owned_watchlist(db, watchlist_id) is None:
+        raise HTTPException(status_code=404, detail="Watchlist not found")
     positions = _positions_by_id(reorder_data.item_ids)
     if positions:
         for item in db.query(WatchlistItem).filter(

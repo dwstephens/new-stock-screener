@@ -53,6 +53,13 @@ def server_auth_configured() -> bool:
     return bool(_server_auth_password() and _session_secret())
 
 
+def multi_user_auth_configured(*, bootstrap_required: bool) -> bool:
+    """Return True when multi-user sessions can be verified and bootstrap can proceed."""
+    if bootstrap_required and not _server_auth_password():
+        return False
+    return bool(_session_secret())
+
+
 def get_server_auth_status(request: Request | None = None) -> ServerAuthStatus:
     """Return effective auth state for the current client."""
     if not server_auth_required():
@@ -89,6 +96,49 @@ def issue_session_token() -> str:
         "exp": now + max(1, settings.server_auth_session_ttl_hours) * 3600,
     }
     return _sign_payload(payload)
+
+
+def issue_user_auth_token(
+    user_id: int,
+    session_version: int,
+    *,
+    purpose: str,
+    ttl_seconds: int | None = None,
+) -> str:
+    """Mint a signed, expiring token for an MFA enrollment or user session."""
+    now = int(time.time())
+    if purpose not in {"mfa_enrollment", "user_session"}:
+        raise ValueError(f"Unsupported user auth token purpose: {purpose}")
+    ttl = ttl_seconds or max(1, settings.server_auth_session_ttl_hours) * 3600
+    return _sign_payload(
+        {
+            "sub": f"user:{int(user_id)}",
+            "version": int(session_version),
+            "purpose": purpose,
+            "iat": now,
+            "exp": now + max(1, int(ttl)),
+        }
+    )
+
+
+def decode_user_auth_token(token: str, *, purpose: str) -> dict[str, int | str]:
+    """Validate a signed user token and return its claims."""
+    payload = _decode_signed_payload(token)
+    if purpose not in {"mfa_enrollment", "user_session"}:
+        raise ValueError(f"Unsupported user auth token purpose: {purpose}")
+    subject = payload.get("sub")
+    if not isinstance(subject, str) or not subject.startswith("user:"):
+        raise AuthTokenDecodeError("Invalid user token subject")
+    try:
+        user_id = int(subject.removeprefix("user:"))
+        version = int(payload.get("version"))
+    except (TypeError, ValueError) as exc:
+        raise AuthTokenDecodeError("Invalid user token claims") from exc
+    if user_id <= 0 or version < 0:
+        raise AuthTokenDecodeError("Invalid user token claims")
+    if payload.get("purpose") != purpose:
+        raise AuthTokenDecodeError("Invalid user token purpose")
+    return payload
 
 
 def attach_auth_cookie(response: Response, token: str, request: Request | None = None) -> None:
@@ -335,6 +385,13 @@ def _verify_session_token(token: str) -> bool:
 
 
 def _decode_and_validate_session_token(token: str) -> dict[str, int | str]:
+    payload = _decode_signed_payload(token)
+    if payload.get("sub") != "server-user":
+        raise AuthTokenDecodeError("Invalid session token subject")
+    return payload
+
+
+def _decode_signed_payload(token: str) -> dict[str, int | str]:
     try:
         raw_payload, raw_sig = token.split(".", 1)
     except ValueError as exc:
@@ -361,8 +418,6 @@ def _decode_and_validate_session_token(token: str) -> dict[str, int | str]:
 
     if not isinstance(payload, dict):
         raise AuthTokenDecodeError("Invalid session token payload shape")
-    if payload.get("sub") != "server-user":
-        raise AuthTokenDecodeError("Invalid session token subject")
 
     try:
         exp = int(payload.get("exp") or 0)
