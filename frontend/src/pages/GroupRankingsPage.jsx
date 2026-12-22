@@ -24,6 +24,8 @@ import {
   DialogContent,
   IconButton,
   Button,
+  DialogActions,
+  DialogContentText,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -32,6 +34,7 @@ import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 import CloseIcon from '@mui/icons-material/Close';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import {
   getGroupMatrix,
   getCurrentRankings,
@@ -41,6 +44,7 @@ import {
   triggerCalculation,
   getCalculationStatus,
 } from '../api/groups';
+import { triggerTask } from '../api/tasks';
 import GroupViewTabs from '../features/groups/GroupViewTabs';
 import { DEFAULT_MATRIX_PREFERENCES } from '../features/groups/matrix/groupMatrixModel';
 import { useRRGScopeSelection } from '../components/Charts/useRRGScopeSelection';
@@ -72,7 +76,7 @@ const CHART_FALLBACK = (
 
 const EMPTY_AS_OF_ARGS = [];
 const REASON_HINTS = {
-  missing_ibd_mappings: 'Load IBD industry group mappings into the database first.',
+  missing_ibd_mappings: 'Load the market industry-group taxonomy first.',
   no_groups_ranked: 'Run a price-data backfill so stocks have at least 252 days of history.',
   invalid_date: 'Provide a valid YYYY-MM-DD date.',
 };
@@ -440,6 +444,7 @@ function GroupRankingsPage() {
   const {
     features,
     runtimeReady,
+    enabledMarkets,
     marketCatalog,
   } = useRuntime();
   const queryClient = useQueryClient();
@@ -448,6 +453,12 @@ function GroupRankingsPage() {
     'group_rankings',
     GROUP_RANKING_MARKET_FALLBACKS,
   );
+  const taskControlsEnabled = features.tasks
+    && enabledMarkets.includes(selectedMarket);
+  const [pipelineDialogOpen, setPipelineDialogOpen] = useState(false);
+  const [isPipelineSubmitting, setIsPipelineSubmitting] = useState(false);
+  const [pipelineError, setPipelineError] = useState(null);
+  const [queuedPipeline, setQueuedPipeline] = useState(null);
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [view, setView] = useState('table');
   const [matrixPreferences, setMatrixPreferences] = useState(DEFAULT_MATRIX_PREFERENCES);
@@ -631,18 +642,43 @@ function GroupRankingsPage() {
   };
 
   const handleCalculate = async () => {
-    if (!features.tasks) {
+    if (!taskControlsEnabled) {
       return;
     }
     setIsCalculating(true);
     setCalculationError(null);
     try {
-      const response = await triggerCalculation(null);
+      const response = await triggerCalculation(null, selectedMarket);
       setCalculationTaskId(response.task_id);
     } catch (error) {
       console.error('Calculation error:', error);
       setCalculationError(error?.response?.data?.detail || error?.message || 'Failed to queue calculation task.');
       setIsCalculating(false);
+    }
+  };
+
+  const handleRunMarketPipeline = async () => {
+    if (!taskControlsEnabled) {
+      return;
+    }
+    setIsPipelineSubmitting(true);
+    setPipelineError(null);
+    setQueuedPipeline(null);
+    try {
+      const taskName = `daily-market-pipeline-${selectedMarket.toLowerCase()}`;
+      const response = await triggerTask(taskName);
+      setQueuedPipeline({ market: selectedMarket, taskId: response.task_id });
+      setPipelineDialogOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['scheduledTasks'] });
+      void queryClient.invalidateQueries({ queryKey: ['operations', 'jobs'] });
+    } catch (error) {
+      const detail = error?.response?.data?.detail
+        || error?.message
+        || 'Failed to queue the market pipeline.';
+      console.error('Market pipeline error:', error);
+      setPipelineError(detail);
+    } finally {
+      setIsPipelineSubmitting(false);
     }
   };
 
@@ -678,8 +714,8 @@ function GroupRankingsPage() {
 
   return (
     <Container maxWidth="xl" sx={{ mt: 2, mb: 2 }}>
-      {features.tasks && selectedMarket === 'US' && (
-        <Box sx={{ mb: 1.5, display: 'flex', justifyContent: 'flex-end' }}>
+      {taskControlsEnabled && (
+        <Box sx={{ mb: 1.5, display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
           <Button
             variant="outlined"
             size="small"
@@ -689,10 +725,91 @@ function GroupRankingsPage() {
           >
             {isCalculating ? 'Calculating...' : 'Refresh'}
           </Button>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={isPipelineSubmitting
+              ? <CircularProgress size={14} color="inherit" />
+              : <PlayArrowIcon sx={{ fontSize: 16 }} />}
+            onClick={() => {
+              setPipelineError(null);
+              setPipelineDialogOpen(true);
+            }}
+            disabled={isPipelineSubmitting}
+          >
+            Run market pipeline
+          </Button>
         </Box>
       )}
 
       {renderCalculationErrorAlert({ mb: 1.5 })}
+      {pipelineError && !pipelineDialogOpen && (
+        <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setPipelineError(null)}>
+          Could not queue the market pipeline: {pipelineError}
+        </Alert>
+      )}
+      {queuedPipeline && (
+        <Alert
+          severity="info"
+          sx={{ mb: 1.5 }}
+          onClose={() => setQueuedPipeline(null)}
+          action={queuedPipeline.market === selectedMarket ? (
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => void matrixQuery.refetch()}
+            >
+              Refresh Matrix
+            </Button>
+          ) : null}
+        >
+          Daily Market Pipeline queued for {queuedPipeline.market} (task {queuedPipeline.taskId}).
+          The Matrix snapshot is published after the earlier pipeline stages complete. Monitor
+          progress in Operations, then use Refresh Matrix to load the published snapshot.
+        </Alert>
+      )}
+
+      <Dialog
+        open={pipelineDialogOpen}
+        onClose={() => {
+          if (!isPipelineSubmitting) setPipelineDialogOpen(false);
+        }}
+        aria-labelledby="group-market-pipeline-title"
+      >
+        <DialogTitle id="group-market-pipeline-title">
+          Run the {selectedMarket} Daily Market Pipeline?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            This refreshes market prices, recalculates Market RS and group rankings, then builds
+            and publishes the feature snapshot used by Matrix. It may fetch provider data. Run
+            after the market closes to avoid using partial-session prices.
+          </DialogContentText>
+          {pipelineError && (
+            <Alert severity="error" sx={{ mt: 1.5 }}>
+              Could not queue the market pipeline: {pipelineError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => setPipelineDialogOpen(false)}
+            disabled={isPipelineSubmitting}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleRunMarketPipeline}
+            disabled={isPipelineSubmitting}
+            startIcon={isPipelineSubmitting
+              ? <CircularProgress size={14} color="inherit" />
+              : <PlayArrowIcon />}
+          >
+            Run pipeline
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* View toggle: ranked table vs Relative Rotation Graph */}
       <GroupViewTabs

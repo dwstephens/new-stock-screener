@@ -1,4 +1,4 @@
-"""Bulk read of daily features and explicitly identified IBD metadata."""
+"""Bulk read of daily features and explicitly identified market-group metadata."""
 
 from sqlalchemy import JSON, and_, case, column, func, null, select, true
 
@@ -14,6 +14,7 @@ from app.infra.db.portability import is_postgres
 from app.models.industry import IBDIndustryGroup
 from app.models.stock import StockFundamental
 from app.models.stock_universe import StockUniverse
+from app.services.market_taxonomy_service import get_market_taxonomy_service
 
 # The only details_json keys the Matrix reads. A US publication carries ~10k
 # rows whose full documents total ~166 MB compressed; selecting the whole
@@ -132,6 +133,7 @@ class GroupMatrixRepository:
         )
 
     def load_rows(self, db, *, run_id, market):
+        taxonomy_service = get_market_taxonomy_service() if market == "AU" else None
         rows = db.execute(
             matrix_rows_statement(
                 run_id=run_id, market=market, postgres=is_postgres(db)
@@ -160,22 +162,28 @@ class GroupMatrixRepository:
                 raise ValueError(
                     "Matrix feature row is not a member of its publication"
                 )
-            result.append(
-                {
-                    "symbol": symbol,
-                    "feature_as_of_date": as_of,
-                    "company_name": name,
-                    "sector": gics_sector or sector,
-                    "ibd_industry_group": group,
-                    "classification_source": source,
-                    "classification_confidence": confidence,
-                    "classification_updated_at": group_date,
-                    "market_cap_usd": cap,
-                    "fundamentals_updated_at": cap_date,
-                    "price_change_1d": price_change_1d,
-                    "price_change_1w": perf_week,
-                    "price_change_1m": perf_month,
-                    "rs_rating": rs_rating,
-                }
-            )
+            result_row = {
+                "symbol": symbol,
+                "feature_as_of_date": as_of,
+                "company_name": name,
+                "sector": gics_sector or sector,
+                "ibd_industry_group": group,
+                "classification_source": source,
+                "classification_confidence": confidence,
+                "classification_updated_at": group_date,
+                "market_cap_usd": cap,
+                "fundamentals_updated_at": cap_date,
+                "price_change_1d": price_change_1d,
+                "price_change_1w": perf_week,
+                "price_change_1m": perf_month,
+                "rs_rating": rs_rating,
+            }
+            if taxonomy_service is not None:
+                taxonomy = taxonomy_service.get(symbol, market=market)
+                if taxonomy is not None and taxonomy.industry_group:
+                    result_row["sector"] = taxonomy.sector
+                    result_row["ibd_industry_group"] = taxonomy.industry_group
+                    result_row["classification_source"] = "gics"
+                    result_row["classification_confidence"] = None
+            result.append(result_row)
         return result

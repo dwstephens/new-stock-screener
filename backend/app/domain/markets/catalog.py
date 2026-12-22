@@ -232,6 +232,11 @@ RRG_GROUP_ONLY_CAPABILITIES = replace(
     rrg_scopes=("groups",),
 )
 
+AU_GROUP_AND_SECTOR_CAPABILITIES = replace(
+    RRG_GROUP_AND_SECTOR_CAPABILITIES,
+    breadth=False,
+)
+
 
 def _mic_facts(
     mic: str,
@@ -509,16 +514,7 @@ MARKET_CATALOG = MarketCatalog(
                 ),
             ),
             exchanges=("ASX", "XASX"),
-            capabilities=MarketCapabilities(
-                benchmark=True,
-                breadth=False,
-                fundamentals=True,
-                group_rankings=False,
-                rrg_scopes=(),
-                feature_snapshot=True,
-                official_universe=True,
-                finviz_screening=False,
-            ),
+            capabilities=AU_GROUP_AND_SECTOR_CAPABILITIES,
         ),
         _market_entry(
             code="MY",

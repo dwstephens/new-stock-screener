@@ -18,7 +18,7 @@ export default function GroupMatrixGrid({ model, tiers, metric, onSelectStock, o
     sx={{ height: 640, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
     <Box sx={{ minWidth: labelWidth + tiers.length * 238 }}>
       <Box sx={{ position: 'sticky', top: 0, zIndex: 4, display: 'grid', gridTemplateColumns: columns, bgcolor: 'background.paper', height: 38, borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Box sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', px: 1, py: 1, fontSize: 12, fontWeight: 700 }}>{small ? 'Sector / IBD' : 'Sector / IBD industry'}</Box>
+        <Box sx={{ position: 'sticky', left: 0, bgcolor: 'background.paper', px: 1, py: 1, fontSize: 12, fontWeight: 700 }}>{small ? 'Sector / Group' : 'Sector / Industry group'}</Box>
         {tiers.map(tier => <Box key={tier.id} sx={{ px: 1, py: 1, fontSize: 12, fontWeight: 700 }}>{tier.label}</Box>)}
       </Box>
       <Box sx={{ height: virtual.getTotalSize(), position: 'relative' }}>

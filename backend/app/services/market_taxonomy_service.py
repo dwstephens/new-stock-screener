@@ -1,10 +1,12 @@
-"""Shared market-taxonomy loader for US/HK/IN/JP/KR/TW/CN/CA/DE/SG/MY group classifications.
+"""Shared market-taxonomy loader for supported market group classifications.
 
 Canada (CA), Germany (DE), Singapore (SG), and Malaysia (MY) register empty
 buckets: none ships with a committed taxonomy CSV at launch (no IBD-style
 group rankings). The empty buckets keep ``groups_for_market("CA")`` /
 ``groups_for_market("DE")`` / ``groups_for_market("SG")`` /
 ``groups_for_market("MY")`` returning empty lists rather than raising.
+Australia uses ASX GICS industry groups and the checked-in group-to-sector
+crosswalk.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ _IN_LOCAL_CODE_RE = re.compile(r"^[0-9A-Z-]{1,16}$")
 _JP_LOCAL_CODE_RE = re.compile(r"^[0-9]{3,5}[A-Z]?$")
 _TW_LOCAL_CODE_RE = re.compile(r"^[0-9]{3,6}[A-Z]?$")
 _CN_LOCAL_CODE_RE = re.compile(r"^[0-9]{6}$")
+_AU_LOCAL_CODE_RE = re.compile(r"^[A-Z0-9]{2,6}$")
 # Yahoo-form CA local code: 1-6 char alpha-led root, with up to three
 # dash-separated segments for class/unit/preferred-series qualifiers
 # (e.g. RCI-B, BIP-UN, BCE-PR-K).
@@ -93,6 +96,7 @@ class MarketTaxonomyService:
             "KR": {},
             "TW": {},
             "CN": {},
+            "AU": {},
             "CA": {},
             "DE": {},
             "SG": {},
@@ -106,6 +110,7 @@ class MarketTaxonomyService:
             "KR": 0,
             "TW": 0,
             "CN": 0,
+            "AU": 0,
             "CA": 0,
             "DE": 0,
             "SG": 0,
@@ -131,6 +136,8 @@ class MarketTaxonomyService:
             "korea-deep.csv",
             "taiwan-deep.csv",
             "china-deep.csv",
+            "au_asx_listed_companies.csv",
+            "au_gics_group_to_sector.csv",
         )
         unique_candidates = list(dict.fromkeys(candidates))
         best_candidate = max(
@@ -140,8 +147,8 @@ class MarketTaxonomyService:
         return best_candidate
 
     def refresh(self) -> None:
-        self._entries = {"US": {}, "HK": {}, "IN": {}, "JP": {}, "KR": {}, "TW": {}, "CN": {}, "CA": {}, "DE": {}, "SG": {}, "MY": {}}
-        self._loaded_row_counts = {"US": 0, "HK": 0, "IN": 0, "JP": 0, "KR": 0, "TW": 0, "CN": 0, "CA": 0, "DE": 0, "SG": 0, "MY": 0}
+        self._entries = {"US": {}, "HK": {}, "IN": {}, "JP": {}, "KR": {}, "TW": {}, "CN": {}, "AU": {}, "CA": {}, "DE": {}, "SG": {}, "MY": {}}
+        self._loaded_row_counts = {"US": 0, "HK": 0, "IN": 0, "JP": 0, "KR": 0, "TW": 0, "CN": 0, "AU": 0, "CA": 0, "DE": 0, "SG": 0, "MY": 0}
         try:
             self._load_us()
             self._load_hk()
@@ -150,6 +157,7 @@ class MarketTaxonomyService:
             self._load_kr()
             self._load_tw()
             self._load_cn()
+            self._load_au()
             self._load_ca()
         except TaxonomyLoadError:
             self._loaded = False
@@ -253,7 +261,7 @@ class MarketTaxonomyService:
     def _skip_if_missing(self, path: Path, market: str) -> bool:
         """Record a CSV that is not there and say whether the loader must stop.
 
-        One helper for all eight loaders. A missing file used to be fatal, so
+        One helper for all taxonomy loaders. A missing file used to be fatal, so
         silence would be the wrong register: this warns and names the market
         and the path. canada-deep.csv is optional and logs at INFO.
         """
@@ -536,6 +544,86 @@ class MarketTaxonomyService:
                     themes=(),
                 )
 
+    def _load_au(self) -> None:
+        companies_path = self._data_dir / "au_asx_listed_companies.csv"
+        if self._skip_if_missing(companies_path, "AU"):
+            return
+        crosswalk_path = self._data_dir / "au_gics_group_to_sector.csv"
+        if self._skip_if_missing(crosswalk_path, "AU"):
+            return
+
+        with crosswalk_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            self._require_columns(
+                crosswalk_path,
+                reader,
+                ("GICS industry group", "GICS sector"),
+            )
+            group_to_sector: dict[str, str] = {}
+            for row in reader:
+                group = self._normalize_text(row.get("GICS industry group"))
+                sector = self._normalize_text(row.get("GICS sector"))
+                if group is None or sector is None:
+                    continue
+                previous = group_to_sector.get(group)
+                if previous is not None and previous != sector:
+                    raise TaxonomyLoadError(
+                        f"Conflicting GICS sectors for AU industry group {group!r}"
+                    )
+                group_to_sector[group] = sector
+
+        with companies_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            lines = handle.readlines()
+        header_index = next(
+            (
+                index
+                for index, line in enumerate(lines)
+                if line.strip().lower().startswith(
+                    "company name,asx code,gics industry group"
+                )
+            ),
+            None,
+        )
+        if header_index is None:
+            raise TaxonomyLoadError(
+                f"ASX companies CSV header not found in {companies_path}"
+            )
+
+        reader = csv.DictReader(lines[header_index:])
+        self._require_columns(
+            companies_path,
+            reader,
+            ("Company name", "ASX code", "GICS industry group"),
+        )
+        seen_symbols: set[str] = set()
+        for row in reader:
+            if not str(row.get("Company name") or "").strip():
+                continue
+            symbol = self._canonicalize_au_symbol(row.get("ASX code"))
+            group = self._normalize_text(row.get("GICS industry group"))
+            if (
+                symbol is None
+                or group is None
+                or group.casefold() in {"not applic", "not applicable", "class pend"}
+                or symbol in seen_symbols
+            ):
+                continue
+            sector = group_to_sector.get(group)
+            if sector is None:
+                raise TaxonomyLoadError(
+                    f"AU GICS industry group {group!r} in {companies_path} "
+                    f"has no mapping in {crosswalk_path}"
+                )
+            seen_symbols.add(symbol)
+            self._merge_entry(
+                market="AU",
+                symbol=symbol,
+                industry_group=group,
+                sector=sector,
+                industry=None,
+                themes=(),
+            )
+
     def _candidate_symbols(
         self,
         symbol: str | None,
@@ -548,6 +636,11 @@ class MarketTaxonomyService:
             return ()
         if market == "US":
             return (normalized,)
+        if market == "AU":
+            canonical = self._canonicalize_au_symbol(normalized)
+            candidates = [canonical] if canonical else []
+            candidates.append(normalized)
+            return tuple(dict.fromkeys(candidates))
         if market == "HK":
             canonical = self._canonicalize_hk_symbol(normalized)
             return (canonical,) if canonical else (normalized,)
@@ -709,6 +802,21 @@ class MarketTaxonomyService:
             market="HK",
             exchange="XHKG",
             local_code=local_code,
+        )
+        return identity.canonical_symbol
+
+    @staticmethod
+    def _canonicalize_au_symbol(raw_symbol: object) -> str | None:
+        token = security_master_resolver.normalize_symbol(str(raw_symbol or ""))
+        if token.endswith(".AX"):
+            token = token[:-3]
+        if not _AU_LOCAL_CODE_RE.fullmatch(token):
+            return None
+        identity = security_master_resolver.resolve_identity(
+            symbol=f"{token}.AX",
+            market="AU",
+            exchange="XASX",
+            local_code=token,
         )
         return identity.canonical_symbol
 

@@ -34,6 +34,7 @@ const getGroupDetail = vi.fn();
 const getRRGBundle = vi.fn();
 const triggerCalculation = vi.fn();
 const getCalculationStatus = vi.fn();
+const triggerTask = vi.fn();
 const fetchPriceHistoryBatch = vi.fn();
 const runtimeState = {
   features: { tasks: false },
@@ -53,7 +54,7 @@ const runtimeState = {
       { code: 'CA', label: 'Canada', capabilities: { group_rankings: true, rrg_scopes: [] } },
       { code: 'DE', label: 'Germany', capabilities: { group_rankings: false, rrg_scopes: [] } },
       { code: 'SG', label: 'Singapore', capabilities: { group_rankings: false, rrg_scopes: [] } },
-      { code: 'AU', label: 'Australia', capabilities: { group_rankings: false, rrg_scopes: [] } },
+      { code: 'AU', label: 'Australia', capabilities: { group_rankings: true, rrg_scopes: ['groups', 'sectors'] } },
       { code: 'MY', label: 'Malaysia', capabilities: { group_rankings: false, rrg_scopes: [] } },
     ],
   },
@@ -68,6 +69,10 @@ vi.mock('../api/groups', () => ({
   getRRGBundle: (...args) => getRRGBundle(...args),
   triggerCalculation: (...args) => triggerCalculation(...args),
   getCalculationStatus: (...args) => getCalculationStatus(...args),
+}));
+
+vi.mock('../api/tasks', () => ({
+  triggerTask: (...args) => triggerTask(...args),
 }));
 
 vi.mock('../api/priceHistory', () => ({
@@ -130,6 +135,7 @@ describe('GroupRankingsPage', () => {
     runtimeState.primaryMarket = 'HK';
     runtimeState.enabledMarkets = ['HK', 'US'];
     runtimeState.supportedMarkets = ['US', 'HK', 'IN', 'JP', 'KR', 'TW', 'CN', 'CA', 'DE', 'SG', 'AU', 'MY'];
+    getGroupMatrix.mockReset();
     getGroupsBootstrap.mockReset();
     getGroupsBootstrap.mockRejectedValue(new Error('no snapshot'));
     getCurrentRankings.mockReset();
@@ -138,6 +144,7 @@ describe('GroupRankingsPage', () => {
     getRRGBundle.mockReset();
     triggerCalculation.mockReset();
     getCalculationStatus.mockReset();
+    triggerTask.mockReset();
     fetchPriceHistoryBatch.mockReset();
 
     getCurrentRankings.mockImplementation(async (_limit, market = 'US') => ({
@@ -401,7 +408,7 @@ describe('GroupRankingsPage', () => {
     });
   });
 
-  it('keeps the market filter visible on non-US load errors and hides the US-only calculation action', async () => {
+  it('keeps the market filter visible on non-US load errors and hides controls for disabled markets', async () => {
     runtimeState.features = { tasks: true };
     getCurrentRankings.mockImplementation(async (_limit, market = 'US') => {
       if (market === 'HK') {
@@ -431,18 +438,16 @@ describe('GroupRankingsPage', () => {
     expect(await screen.findByText('US Internet Services')).toBeInTheDocument();
   });
 
-  it('does not request unsupported Australia group rankings when AU is enabled', async () => {
+  it('loads Australia group rankings when AU is enabled', async () => {
     runtimeState.primaryMarket = 'AU';
     runtimeState.enabledMarkets = ['AU', 'US'];
 
     renderGroupRankingsPage();
 
     await waitFor(() => {
-      expect(getCurrentRankings).toHaveBeenCalledWith(197, 'US');
+      expect(getCurrentRankings).toHaveBeenCalledWith(197, 'AU');
     });
-    // The header shows the global selection (AU); the page clamps its data
-    // requests to a group-rankings-capable market.
-    expect(getCurrentRankings).not.toHaveBeenCalledWith(197, 'AU');
+    expect(getCurrentRankings).not.toHaveBeenCalledWith(197, 'US');
   });
 
   it('loads bundled RRG scopes and hides unavailable scope controls', async () => {
@@ -596,6 +601,74 @@ describe('GroupRankingsPage', () => {
     expect(await screen.findByText('US | 1 groups | 2026-04-10')).toBeInTheDocument();
     expect(queryClient.getQueryState(['groupMatrix', 'US']).isInvalidated).toBe(true);
     expect(getCurrentRankings).toHaveBeenCalledWith(197, 'US', '2026-04-10');
+  });
+
+  it('allows an enabled non-US market to manually refresh group rankings', async () => {
+    runtimeState.features = { tasks: true };
+    runtimeState.primaryMarket = 'AU';
+    runtimeState.enabledMarkets = ['AU'];
+    getGroupsBootstrap.mockResolvedValue({
+      available: true,
+      is_stale: false,
+      payload: {
+        rankings: {
+          date: '2026-04-18',
+          total_groups: 1,
+          market_scope: 'AU',
+          rankings: [rankingRowFor('AU')],
+        },
+        movers: {
+          period: '1w',
+          market_scope: 'AU',
+          gainers: [rankingRowFor('AU')],
+          losers: [],
+        },
+      },
+    });
+    triggerCalculation.mockResolvedValue({ task_id: 'au-group-task' });
+    getCalculationStatus.mockResolvedValue({ status: 'running' });
+
+    renderGroupRankingsPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => {
+      expect(triggerCalculation).toHaveBeenCalledWith(null, 'AU');
+    });
+  });
+
+  it('queues the selected market pipeline to publish a Matrix feature snapshot', async () => {
+    runtimeState.features = { tasks: true };
+    runtimeState.primaryMarket = 'AU';
+    runtimeState.enabledMarkets = ['AU'];
+    getGroupMatrix.mockResolvedValue({ available: true, stocks: [] });
+    triggerTask.mockResolvedValue({ task_id: 'pipeline-au-1' });
+
+    renderGroupRankingsPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Run market pipeline' }));
+
+    expect(
+      screen.getByText(/builds and publishes the feature snapshot used by Matrix/i),
+    ).toBeInTheDocument();
+    expect(triggerTask).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Run pipeline' }));
+
+    await waitFor(() => {
+      expect(triggerTask).toHaveBeenCalledWith('daily-market-pipeline-au');
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(
+      await screen.findByText(/Daily Market Pipeline queued for AU \(task pipeline-au-1\)/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh Matrix' }));
+    await waitFor(() => {
+      expect(getGroupMatrix).toHaveBeenCalledWith('AU');
+    });
   });
 
   describe('when the calculation status cannot be read', () => {

@@ -7,7 +7,7 @@ The **Groups** page combines industry relative-strength rankings, the Relative R
 1. Open **Groups** (`/groups`) and select a market.
 2. Use the rankings table to compare group RS and rank changes, or open **RRG** to explore rotation.
 3. Open **Matrix**. Choose **Grid** or **Clusters**, then a color metric.
-4. Narrow the view by sector, IBD industry group, market-cap tier, or ticker/company search. Filters intersect.
+4. Narrow the view by sector, industry group, market-cap tier, or ticker/company search. Filters intersect.
 5. Hover over or focus a stock to inspect it. Click, Enter, or Space opens its details. Use group headings and overflow controls to reach stocks omitted from the compact preview.
 
 Changing layout preserves filters and the color metric. Changing market clears stock-specific filters and selection while retaining layout, color, and tier preferences for the mounted page. Reset filters restores the stock filters.
@@ -18,7 +18,7 @@ The screenshot uses published rankings dated **September 10, 2026**. Group RS is
 
 ## Grid
 
-Grid organizes stocks into **sector sections → IBD industry rows → market-cap columns**. Stock tiles have equal area. Each cell previews up to 12 stocks; the remaining-stock control opens the full matching list. Rows are virtualized so large universes do not create thousands of offscreen controls.
+Grid organizes stocks into **sector sections → industry-group rows → market-cap columns**. Stock tiles have equal area. Each cell previews up to 12 stocks; the remaining-stock control opens the full matching list. Rows are virtualized so large universes do not create thousands of offscreen controls.
 
 ![Matrix Grid with one-week change](screenshots/group-matrix-grid.png)
 
@@ -59,7 +59,7 @@ Each boundary is inclusive for the bin to its right. RS reuses the group-tone th
 
 Missing or invalid returns display **—** with a separate missing-data color. A genuine zero remains a valid neutral value. Coverage notices count missing daily, weekly, monthly, and RS values across the payload; missing values do not remove stocks from the map.
 
-The shared hover/focus inspector and stock drawer show all three returns, stock RS, USD cap, sector, IBD group, classification source/confidence, feature date, metadata read time, and available source-update dates. Escape dismisses the inspector/drawer. Small bubbles still have accessible stock descriptions; the full matching-stock list provides an alternative to selecting tiny circles.
+The shared hover/focus inspector and stock drawer show all three returns, stock RS, USD cap, sector, industry group, classification source/confidence, feature date, metadata read time, and available source-update dates. Escape dismisses the inspector/drawer. Small bubbles still have accessible stock descriptions; the full matching-stock list provides an alternative to selecting tiny circles.
 
 ## Market-cap tiers and taxonomy
 
@@ -72,13 +72,16 @@ The shared hover/focus inspector and stock drawer show all three returns, stock 
 | Nano | > $0 and < $50 million |
 | Unknown cap | Missing, nonpositive, or invalid USD cap |
 
-The backend assigns these application-defined tiers from stored USD fundamentals. Matrix performs no request-time currency conversion. Missing sectors and IBD mappings appear as **Unknown sector** and **Unclassified IBD**. If an industry spans sectors it appears in each relevant sector, without duplicating any stock globally. Automatically classified mappings retain their source/confidence; they are not presented as official assignments. A market with no IBD mappings shows an unavailable state instead of silently substituting another taxonomy.
+The backend assigns these application-defined tiers from stored USD fundamentals. Matrix performs no request-time currency conversion. Missing sectors and group mappings appear as **Unknown sector** and **Unclassified industry group**. If an industry spans sectors it appears in each relevant sector, without duplicating any stock globally. AU's source GICS mappings are identified separately; other automatically classified mappings retain their source/confidence and are not presented as official assignments. A market with no group mappings shows an unavailable state instead of silently substituting another taxonomy.
+
+Australia uses the ASX listing file's GICS industry-group labels and the version-controlled [GICS group-to-sector crosswalk](../data/au_gics_group_to_sector.csv) to populate sectors. The source listing file has no sector column; a newly introduced group without a reviewed crosswalk entry fails taxonomy loading rather than being assigned to an invented sector. Both group and sector RRG scopes use these same market taxonomies.
 
 ## Live and static data delivery
 
 Both pages share the same panel, layout, colors, and `group-matrix-v1` payload builder.
 
 - **Live:** `GET /api/v1/groups/matrix?market=US` reads the latest compatible published run. The assembled response is cached for 60 seconds; a new run identity gets a new cache key. Viewing is read-only and does not start scans, classification, or provider jobs.
+- **Manual refresh:** when task controls are enabled, the Groups page offers a ranking refresh and a confirmed **Run market pipeline** action for each market in `ENABLED_MARKETS`. The pipeline refreshes prices, calculates Market RS and group rankings, then publishes the feature snapshot Matrix reads. It may fetch provider data; run it after the market close. Calculate, historical backfill, and gap-fill endpoints accept a market (defaulting to US for older callers); those operations populate group-ranking history used by RRG but do not create a Matrix feature snapshot.
 - **Static:** the market manifest advertises `assets.groups_matrix`, normally `markets/us/groups_matrix.json`. The page loads that JSON without live API access. Unsupported, missing, or malformed assets show an explanatory state.
 - **After upgrading:** existing live cache entries can lack the new return fields until they expire. Re-export and publish static assets to populate weekly/monthly values; rebuilding only the static frontend cannot add data to an old snapshot.
 - **Compatibility:** weekly/monthly fields and their coverage counters are optional additions to v1. Older snapshots continue to load; absent values show as missing. No database migration is needed.

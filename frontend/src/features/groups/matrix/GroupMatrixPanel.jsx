@@ -57,7 +57,7 @@ export default function GroupMatrixPanel({ data, isLoading, error, onRetry, pref
   return <Paper variant="outlined" sx={{ p: { xs: 1, sm: 2 }, minWidth: 0 }}>
     <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
       <Box><Typography variant="h6" fontWeight={700}>{data.market} Stock Matrix</Typography>
-        <Typography variant="caption" color="text.secondary">Sector · IBD industry · market cap in USD</Typography></Box>
+        <Typography variant="caption" color="text.secondary">Sector · Industry group · market cap in USD</Typography></Box>
       <Stack direction="row" gap={1} flexWrap="wrap">
         <ToggleButtonGroup size="small" exclusive value={preferences.layout} onChange={(_, v) => v && update({layout:v})} aria-label="Matrix layout">
           <ToggleButton value="grid">Grid</ToggleButton><ToggleButton value="clusters">Clusters</ToggleButton>
@@ -72,8 +72,8 @@ export default function GroupMatrixPanel({ data, isLoading, error, onRetry, pref
         const next = e.target.value; setSector(next);
         if (group && !stocks.some(s => (!next || sectorLabel(s.sector) === next) && groupLabel(s.ibd_industry_group) === group)) setGroup('');
       }}><MenuItem value="">All sectors</MenuItem>{sectors.map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>
-      <TextField select size="small" label="IBD industry" value={group} onChange={e => setGroup(e.target.value)} sx={{ minWidth: 200, maxWidth: '100%' }}>
-        <MenuItem value="">All IBD groups</MenuItem>{groups.map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>
+      <TextField select size="small" label="Industry group" value={group} onChange={e => setGroup(e.target.value)} sx={{ minWidth: 200, maxWidth: '100%' }}>
+        <MenuItem value="">All industry groups</MenuItem>{groups.map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>
       <TextField size="small" label="Search symbol or company" value={search} onChange={e => setSearch(e.target.value)} sx={{ flex: 1, minWidth: 210 }} />
       <Button onClick={() => {setSector(''); setGroup(''); setSearch(''); update({tiers:data.tiers.map(t=>t.id)});}}>Reset filters</Button>
     </Stack>

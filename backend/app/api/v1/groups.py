@@ -1,5 +1,5 @@
 """
-API endpoints for IBD Industry Group Rankings.
+API endpoints for market industry-group rankings.
 
 Provides access to current and historical group rankings,
 rank movers, and manual calculation triggers.
@@ -204,7 +204,9 @@ def _build_groups_payload(db: Session, *, market: str) -> dict:
             **metadata,
             **scope,
         ).model_dump(mode="json"),
-        "task_controls_enabled": settings.feature_tasks and market == "US",
+        "task_controls_enabled": (
+            settings.feature_tasks and market in settings.enabled_markets_list
+        ),
     }
 
 
@@ -216,6 +218,20 @@ def _require_task_controls() -> None:
         )
 
 
+def _require_market_task_controls(market: str | None) -> str:
+    _require_task_controls()
+    normalized_market = _normalize_market_param(market)
+    if normalized_market not in settings.enabled_markets_list:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Manual group tasks are disabled for market {normalized_market}. "
+                "Add it to ENABLED_MARKETS and restart the API and workers."
+            ),
+        )
+    return normalized_market
+
+
 @router.get("/rankings/current", response_model=GroupRankingsResponse)
 def get_current_rankings(
     limit: int = Query(50, ge=1, le=197, description="Number of groups to return"),
@@ -224,7 +240,7 @@ def get_current_rankings(
     db: Session = Depends(get_db)
 ):
     """
-    Get current IBD group rankings sorted by rank (best first).
+    Get current market industry-group rankings sorted by rank (best first).
 
     Returns the most recent ranking snapshot with rank changes
     for 1 week, 1 month, 3 months, and 6 months.
@@ -357,7 +373,7 @@ def get_rrg(
     as_of_date: date | None = Query(None, description="Optional YYYY-MM-DD snapshot date"),
     db: Session = Depends(get_db),
 ):
-    """Relative Rotation Graph coordinates for IBD groups (or GICS-sector roll-ups).
+    """Relative Rotation Graph coordinates for market groups and sector roll-ups.
 
     Each series carries its current (RS-Ratio, RS-Momentum) point plus a weekly
     tail tracing its path through the Leading/Weakening/Lagging/Improving
@@ -492,7 +508,7 @@ def get_rank_movers(
 
 @router.get("/rankings/detail", response_model=GroupDetailResponse)
 def get_group_detail(
-    group: str = Query(..., description="IBD industry group name"),
+    group: str = Query(..., description="Market industry group name"),
     days: int = Query(180, ge=1, le=365, description="Days of history to retrieve"),
     market: str = Query("US", description=MARKET_QUERY_DESCRIPTION),
     db: Session = Depends(get_db)
@@ -501,7 +517,7 @@ def get_group_detail(
     Get detailed ranking history for a specific industry group.
 
     Args:
-        group: IBD industry group name (as query parameter to handle special characters like slashes)
+        group: Market industry group name (as query parameter to handle special characters like slashes)
         days: Number of days of historical data
 
     Returns:
@@ -533,7 +549,7 @@ def trigger_calculation(request: CalculationRequest):
     Dispatches the calculation to a Celery background task and returns
     a task_id for status polling. The calculation runs asynchronously.
     """
-    _require_task_controls()
+    market = _require_market_task_controls(request.market)
     # Validate date format if provided
     date_str = None
     if request.calculation_date:
@@ -550,13 +566,17 @@ def trigger_calculation(request: CalculationRequest):
     try:
         from ...tasks.group_rank_tasks import calculate_daily_group_rankings
 
-        task = calculate_daily_group_rankings.delay(date_str, market="US")
-        logger.info(f"Group ranking calculation task dispatched: {task.id}")
+        task = calculate_daily_group_rankings.delay(date_str, market=market)
+        logger.info(
+            "Group ranking calculation task dispatched: %s market=%s",
+            task.id,
+            market,
+        )
 
         return TaskResponse(
             task_id=task.id,
             status="queued",
-            message=f"Calculation task queued for {date_str or 'today'}"
+            message=f"Calculation task queued for {date_str or 'today'} ({market})"
         )
 
     except Exception as e:
@@ -652,7 +672,7 @@ def trigger_backfill(
     Returns:
         Task information for tracking progress
     """
-    _require_task_controls()
+    market = _require_market_task_controls(request.market)
     from ...tasks.group_rank_tasks import backfill_group_rankings
 
     # Validate date format
@@ -682,8 +702,12 @@ def trigger_backfill(
 
     # Dispatch to Celery (non-blocking)
     try:
-        task = backfill_group_rankings.delay(request.start_date, request.end_date, market="US")
-        logger.info(f"Backfill task dispatched: {task.id}")
+        task = backfill_group_rankings.delay(
+            request.start_date,
+            request.end_date,
+            market=market,
+        )
+        logger.info("Backfill task dispatched: %s market=%s", task.id, market)
 
         return {
             "status": "started",
@@ -691,6 +715,7 @@ def trigger_backfill(
             "message": f"Backfill task started for {request.start_date} to {request.end_date}",
             "start_date": request.start_date,
             "end_date": request.end_date,
+            "market": market,
         }
 
     except Exception as e:
@@ -702,7 +727,10 @@ def trigger_backfill(
 
 
 @router.get("/summary")
-def get_rankings_summary(db: Session = Depends(get_db)):
+def get_rankings_summary(
+    market: str = Query("US", description=MARKET_QUERY_DESCRIPTION),
+    db: Session = Depends(get_db),
+):
     """
     Get summary statistics for available ranking data.
 
@@ -710,35 +738,38 @@ def get_rankings_summary(db: Session = Depends(get_db)):
     """
     from sqlalchemy import func
 
-    # This summary endpoint remains US-scoped; market-aware reads use the
-    # shared stored Group ranking service above.
-    us_only = IBDGroupRank.market == "US"
+    normalized_market = _normalize_market_param(market)
+    market_filter = IBDGroupRank.market == normalized_market
 
-    total_records = db.query(func.count(IBDGroupRank.id)).filter(us_only).scalar() or 0
+    total_records = (
+        db.query(func.count(IBDGroupRank.id)).filter(market_filter).scalar() or 0
+    )
 
     if total_records == 0:
         return {
             "status": "no_data",
+            "market": normalized_market,
             "total_records": 0,
             "total_groups": 0,
             "latest_date": None,
             "earliest_date": None,
         }
 
-    min_date = db.query(func.min(IBDGroupRank.date)).filter(us_only).scalar()
-    max_date = db.query(func.max(IBDGroupRank.date)).filter(us_only).scalar()
+    min_date = db.query(func.min(IBDGroupRank.date)).filter(market_filter).scalar()
+    max_date = db.query(func.max(IBDGroupRank.date)).filter(market_filter).scalar()
 
     unique_groups = db.query(
         func.count(func.distinct(IBDGroupRank.industry_group))
-    ).filter(us_only).scalar()
+    ).filter(market_filter).scalar()
 
     latest_count = db.query(func.count(IBDGroupRank.id)).filter(
         IBDGroupRank.date == max_date,
-        us_only,
+        market_filter,
     ).scalar()
 
     return {
         "status": "ok",
+        "market": normalized_market,
         "total_records": total_records,
         "total_groups": unique_groups,
         "groups_in_latest": latest_count,
@@ -750,6 +781,7 @@ def get_rankings_summary(db: Session = Depends(get_db)):
 @router.get("/rankings/gaps")
 def get_ranking_gaps(
     max_days: int = Query(365, ge=30, le=365, description="Days to look back for gaps"),
+    market: str = Query("US", description=MARKET_QUERY_DESCRIPTION),
     db: Session = Depends(get_db)
 ):
     """
@@ -765,10 +797,16 @@ def get_ranking_gaps(
         Gap statistics and list of missing dates (limited to first 50)
     """
     service = get_group_rank_service()
+    normalized_market = _normalize_market_param(market)
 
-    missing_dates = service.find_missing_dates(db, lookback_days=max_days)
+    missing_dates = service.find_missing_dates(
+        db,
+        lookback_days=max_days,
+        market=normalized_market,
+    )
 
     return {
+        "market": normalized_market,
         "lookback_days": max_days,
         "gaps_found": len(missing_dates),
         "missing_dates": [d.isoformat() for d in missing_dates[:50]],
@@ -781,6 +819,7 @@ def get_ranking_gaps(
 @router.post("/rankings/gapfill")
 def trigger_gapfill(
     max_days: int = Query(365, ge=30, le=365, description="Days to look back for gaps"),
+    market: str = Query("US", description=MARKET_QUERY_DESCRIPTION),
 ):
     """
     Trigger gap-fill to detect and fill missing ranking dates.
@@ -794,17 +833,25 @@ def trigger_gapfill(
     Returns:
         Task information for tracking progress
     """
+    normalized_market = _require_market_task_controls(market)
     from ...tasks.group_rank_tasks import gapfill_group_rankings
 
     try:
         # Dispatch as Celery task
-        task = gapfill_group_rankings.delay(max_days=max_days, market="US")
-        logger.info(f"Gap-fill task dispatched: {task.id}")
+        task = gapfill_group_rankings.delay(
+            max_days=max_days,
+            market=normalized_market,
+        )
+        logger.info("Gap-fill task dispatched: %s market=%s", task.id, normalized_market)
 
         return {
             "status": "started",
             "task_id": task.id,
-            "message": f"Gap-fill task started, looking back {max_days} days",
+            "message": (
+                f"Gap-fill task started for {normalized_market}, "
+                f"looking back {max_days} days"
+            ),
+            "market": normalized_market,
         }
 
     except Exception as e:

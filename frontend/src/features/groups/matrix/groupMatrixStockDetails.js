@@ -3,7 +3,7 @@ import { groupLabel, sectorLabel } from './groupMatrixModel';
 
 export function stockMetadataRows(stock, data) {
   return [
-    ['Market', data.market], ['Sector', sectorLabel(stock.sector)], ['IBD industry', groupLabel(stock.ibd_industry_group)],
+    ['Market', data.market], ['Sector', sectorLabel(stock.sector)], ['Industry group', groupLabel(stock.ibd_industry_group)],
     ['Classification source', stock.classification_source || 'Unclassified'],
     ['Classification confidence', Number.isFinite(stock.classification_confidence) ? `${(stock.classification_confidence * 100).toFixed(0)}%` : '—'],
     ['Market cap (USD)', formatCap(stock.market_cap_usd)],

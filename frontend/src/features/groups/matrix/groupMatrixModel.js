@@ -3,7 +3,7 @@ export const DEFAULT_MATRIX_PREFERENCES = {
   tiers: ['large_mega', 'mid', 'small', 'micro', 'nano', 'unknown'],
 };
 export const sectorLabel = value => value || 'Unknown sector';
-export const groupLabel = value => value || 'Unclassified IBD';
+export const groupLabel = value => value || 'Unclassified industry group';
 const nameOrder = (a, b) => a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b);
 const stockOrder = (a, b) => (b.market_cap_usd || 0) - (a.market_cap_usd || 0) || a.symbol.localeCompare(b.symbol);
 

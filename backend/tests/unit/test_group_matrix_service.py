@@ -113,6 +113,37 @@ def test_market_identity_actual_ibd_and_missing_caps(db):
     assert result["coverage"]["ibd_mapped_count"] == 1
 
 
+def test_au_matrix_uses_gics_taxonomy_when_no_database_mapping(db, monkeypatch):
+    from types import SimpleNamespace
+
+    import app.services.group_matrix_repository as repository_module
+
+    class AuTaxonomy:
+        def get(self, symbol, *, market):
+            if symbol == "BHP.AX" and market == "AU":
+                return SimpleNamespace(
+                    industry_group="Materials",
+                    sector="Materials",
+                )
+            return None
+
+    monkeypatch.setattr(
+        repository_module,
+        "get_market_taxonomy_service",
+        lambda: AuTaxonomy(),
+    )
+    add_run(db, 10, "AU", ["BHP.AX"])
+
+    result = GroupMatrixService().build(
+        db, market="AU", generated_at="2026-09-13T00:00:00Z"
+    )
+
+    assert result["available"] is True
+    assert result["stocks"][0]["ibd_industry_group"] == "Materials"
+    assert result["stocks"][0]["sector"] == "Materials"
+    assert result["stocks"][0]["classification_source"] == "gics"
+
+
 def test_selected_run_is_not_replaced_and_mutable_cap_is_explicit(db):
     add_run(db, 1, "US", ["A"])
     add_run(db, 2, "US", ["B"])

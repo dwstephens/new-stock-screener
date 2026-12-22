@@ -1,4 +1,4 @@
-"""Pydantic schemas for IBD Industry Group Rankings API endpoints"""
+"""Pydantic schemas for market industry-group ranking API endpoints."""
 
 from typing import Any, Dict, List, Optional
 
@@ -12,7 +12,7 @@ from .scope import ScopedResponseMixin
 class GroupRankResponse(BaseModel):
     """Response model for a single group ranking"""
 
-    industry_group: str = Field(..., description="IBD industry group name")
+    industry_group: str = Field(..., description="Market industry group name")
     date: str = Field(..., description="Ranking date (YYYY-MM-DD)")
     rank: int = Field(..., description="Current rank (1 = best)")
     avg_rs_rating: float = Field(
@@ -168,7 +168,7 @@ class ConstituentStock(BaseModel):
 class GroupDetailResponse(ScopedResponseMixin):
     """Detailed response for a single industry group"""
 
-    industry_group: str = Field(..., description="IBD industry group name")
+    industry_group: str = Field(..., description="Market industry group name")
     current_rank: int = Field(..., description="Current rank")
     current_avg_rs: float = Field(..., description="Current average RS rating")
     current_avg_rs_1d: Optional[float] = Field(
@@ -308,6 +308,7 @@ class CalculationRequest(BaseModel):
     calculation_date: Optional[str] = Field(
         None, description="Date to calculate for (YYYY-MM-DD), defaults to today"
     )
+    market: str = Field("US", description="Market code")
 
 
 class CalculationResponse(BaseModel):
@@ -345,6 +346,7 @@ class BackfillRequest(BaseModel):
 
     start_date: str = Field(..., description="Start date (YYYY-MM-DD)")
     end_date: str = Field(..., description="End date (YYYY-MM-DD)")
+    market: str = Field("US", description="Market code")
 
 
 class BackfillResponse(BaseModel):

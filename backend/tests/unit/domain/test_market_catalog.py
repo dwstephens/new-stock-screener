@@ -51,8 +51,8 @@ def test_au_market_catalog_entry_is_harmonized() -> None:
     assert entry.capabilities.benchmark is True
     assert entry.capabilities.breadth is False
     assert entry.capabilities.fundamentals is True
-    assert entry.capabilities.group_rankings is False
-    assert entry.capabilities.rrg_scopes == ()
+    assert entry.capabilities.group_rankings is True
+    assert entry.capabilities.rrg_scopes == ("groups", "sectors")
     assert entry.capabilities.feature_snapshot is True
     assert entry.capabilities.official_universe is True
     assert entry.capabilities.finviz_screening is False
@@ -90,6 +90,7 @@ def test_market_catalog_filters_market_codes_by_capability_in_runtime_order() ->
         "TW",
         "CN",
         "CA",
+        "AU",
     )
     assert catalog.market_codes_with_rrg_scope("groups") == (
         "US",
@@ -97,12 +98,14 @@ def test_market_catalog_filters_market_codes_by_capability_in_runtime_order() ->
         "IN",
         "JP",
         "TW",
+        "AU",
     )
     assert catalog.market_codes_with_rrg_scope("sectors") == (
         "US",
         "HK",
         "IN",
         "JP",
+        "AU",
     )
 
 

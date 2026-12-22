@@ -147,6 +147,67 @@ def test_market_taxonomy_service_normalizes_hk_jp_and_tw_symbols(tmp_path):
     assert service.entry_count_for_market("CN") == 3
 
 
+def test_au_taxonomy_loads_gics_groups_and_sector_crosswalk(tmp_path):
+    _write_csv(
+        tmp_path / "au_asx_listed_companies.csv",
+        (
+            "ASX listed companies as at Sun May 31 01:58:40 AEST 2026\n\n"
+            "Company name,ASX code,GICS industry group\n"
+            '"BHP GROUP LIMITED","BHP","Materials"\n'
+            '"NO CLASSIFICATION","NOC","Not Applic"\n'
+            '"PENDING CLASSIFICATION","PEN","Class Pend"\n'
+        ),
+    )
+    _write_csv(
+        tmp_path / "au_gics_group_to_sector.csv",
+        "GICS industry group,GICS sector\nMaterials,Materials\n",
+    )
+
+    service = MarketTaxonomyService(data_dir=tmp_path)
+
+    bhp = service.get("BHP", market="AU")
+    assert bhp is not None
+    assert bhp.symbol == "BHP.AX"
+    assert bhp.industry_group == "Materials"
+    assert bhp.sector == "Materials"
+    assert service.get("BHP.AX", market="AU") == bhp
+    assert service.groups_for_market("AU") == ["Materials"]
+    assert service.group_symbols_for_market("AU") == {"Materials": ["BHP.AX"]}
+    assert service.sector_map_for_market("AU") == {"Materials": "Materials"}
+    assert service.entry_count_for_market("AU") == 1
+
+
+def test_au_taxonomy_rejects_gics_groups_without_a_sector_mapping(tmp_path):
+    _write_csv(
+        tmp_path / "au_asx_listed_companies.csv",
+        (
+            "ASX listed companies as at Sun May 31 01:58:40 AEST 2026\n\n"
+            "Company name,ASX code,GICS industry group\n"
+            '"NEW GROUP LIMITED","NEW","New Group"\n'
+        ),
+    )
+    _write_csv(
+        tmp_path / "au_gics_group_to_sector.csv",
+        "GICS industry group,GICS sector\nMaterials,Materials\n",
+    )
+
+    with pytest.raises(TaxonomyLoadError, match="has no mapping"):
+        MarketTaxonomyService(data_dir=tmp_path).groups_for_market("AU")
+
+
+def test_committed_au_gics_groups_have_sector_mappings():
+    service = MarketTaxonomyService()
+
+    groups = service.groups_for_market("AU")
+    sectors = service.sector_map_for_market("AU")
+
+    assert len(groups) >= 20
+    assert set(sectors) == set(groups)
+    assert sectors["Media & Entertainment"] == "Consumer Discretionary"
+    assert sectors["Telecommunication Services"] == "Telecommunication Services"
+    assert sectors["Food, Beverage & Tobacco"] == "Consumer Staples"
+
+
 def test_groups_for_market_and_symbols_for_group(tmp_path):
     """The new group-listing helpers feed IBDIndustryService for non-US markets."""
     _write_csv(tmp_path / "IBD_industry_group.csv", "AAPL,Computer-Hardware/Peripherals\n")
@@ -283,6 +344,7 @@ def test_refresh_tolerates_a_data_dir_without_any_csv(tmp_path, caplog):
         ("TW", "taiwan-deep.csv"),
         ("KR", "korea-deep.csv"),
         ("CN", "china-deep.csv"),
+        ("AU", "au_asx_listed_companies.csv"),
     ):
         assert any(
             message.startswith(f"{market} taxonomy CSV not found")
@@ -426,6 +488,14 @@ def test_market_taxonomy_service_default_data_dir_prefers_container_app_data(tmp
     _write_csv(app_data / "taiwan-deep.csv", "Symbol,Market,Industry (EN)\n2330,TWSE,Semiconductors\n")
     _write_csv(app_data / "korea-deep.csv", "Symbol,Market,Sector,Industry Group,Industry,Sub-Industry\n005930,KOSPI,Information Technology,Technology Hardware,Semiconductors,Memory Semiconductors\n")
     _write_csv(app_data / "china-deep.csv", "Symbol,Exchange,Sector,Industry Group,Industry,Sub-Industry\n600519,SSE,Consumer Staples,Food & Beverage,Beverage Manufacturing,Liquor\n")
+    _write_csv(
+        app_data / "au_asx_listed_companies.csv",
+        "Company name,ASX code,GICS industry group\n",
+    )
+    _write_csv(
+        app_data / "au_gics_group_to_sector.csv",
+        "GICS industry group,GICS sector\n",
+    )
 
     resolved = MarketTaxonomyService._default_data_dir(service_path=service_path)
 

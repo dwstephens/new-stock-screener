@@ -33,6 +33,7 @@ frontend/public/static-data/
 !docs/*.html
 !backend/tests/fixtures/**/*.html
 !data/IBD_industry_group.csv
+!data/au_gics_group_to_sector.csv
 !data/hk-deep.csv
 !data/india-deep.csv
 !data/kabutan_themes_en.csv

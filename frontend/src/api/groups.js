@@ -57,7 +57,7 @@ export const getRankMovers = async (period = '1w', limit = 20, market = 'US', as
 /**
  * Get detailed ranking history for a specific industry group.
  *
- * @param {string} industryGroup - IBD industry group name
+ * @param {string} industryGroup - market industry-group name
  * @param {number} days - Days of history to retrieve (default: 180)
  * @returns {Promise<Object>} Group detail with history and rank changes
  */
@@ -92,11 +92,13 @@ export const getRRGBundle = async (tailWeeks = 8, limit = 197, market = 'US', as
  * Returns immediately with a task_id for status polling.
  *
  * @param {string|null} date - Date in YYYY-MM-DD format (null for today)
+ * @param {string} market - Market code (default: 'US')
  * @returns {Promise<Object>} Task response with task_id, status, message
  */
-export const triggerCalculation = async (date = null) => {
+export const triggerCalculation = async (date = null, market = 'US') => {
   const response = await apiClient.post('/v1/groups/rankings/calculate', {
-    calculation_date: date
+    calculation_date: date,
+    market,
   });
   return response.data;
 };
@@ -117,12 +119,14 @@ export const getCalculationStatus = async (taskId) => {
  *
  * @param {string} startDate - Start date in YYYY-MM-DD format
  * @param {string} endDate - End date in YYYY-MM-DD format
+ * @param {string} market - Market code (default: 'US')
  * @returns {Promise<Object>} Backfill result with statistics
  */
-export const triggerBackfill = async (startDate, endDate) => {
+export const triggerBackfill = async (startDate, endDate, market = 'US') => {
   const response = await apiClient.post('/v1/groups/rankings/backfill', {
     start_date: startDate,
-    end_date: endDate
+    end_date: endDate,
+    market,
   });
   return response.data;
 };

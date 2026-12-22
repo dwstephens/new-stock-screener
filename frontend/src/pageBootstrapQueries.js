@@ -6,7 +6,7 @@ import { getGroupsBootstrap } from './api/groups';
 import { getDailySnapshot } from './api/marketScan';
 import { getScanBootstrap } from './api/scans';
 
-export const GROUP_RANKING_MARKET_FALLBACKS = ['US', 'HK', 'IN', 'JP', 'KR', 'TW', 'CN', 'CA'];
+export const GROUP_RANKING_MARKET_FALLBACKS = ['US', 'HK', 'IN', 'JP', 'KR', 'TW', 'CN', 'CA', 'AU'];
 export const BREADTH_MARKET_FALLBACKS = ['US', 'HK', 'IN', 'JP', 'KR', 'TW', 'CN', 'CA', 'DE'];
 
 export const MARKET_LIVE_BENCHMARK_SYMBOLS = {

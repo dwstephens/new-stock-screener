@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 def _market_taxonomy_service():
     """Return the process-wide taxonomy service.
 
-    A second instance here would parse all eight CSVs a second time and carry
+    A second instance here would parse all taxonomy CSVs a second time and carry
     its own loaded flag, so the module singleton is used instead.
     """
     from .market_taxonomy_service import get_market_taxonomy_service
@@ -29,7 +29,7 @@ def _market_taxonomy_service():
 
 
 def _market_has_curated_taxonomy(market: str) -> bool:
-    """True when ``market`` ships a committed classification taxonomy (HK/JP/TW/IN).
+    """True when ``market`` ships a committed classification taxonomy.
 
     CA/DE/SG/MY register empty taxonomy buckets, so they fall through to the
     classifier-populated ``ibd_industry_groups`` table instead.
