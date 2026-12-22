@@ -36,6 +36,7 @@ import {
   loadOperationsPage,
   loadOptionsPage,
   loadOptionsSymbolPage,
+  loadTamrinTradingPage,
   loadScanPage,
   loadStockDetails,
   loadThemesPage,
@@ -59,6 +60,7 @@ const ChatbotPage = lazy(loadChatbotPage);
 const OperationsPage = lazy(loadOperationsPage);
 const OptionsPage = lazy(loadOptionsPage);
 const OptionsSymbolPage = lazy(loadOptionsSymbolPage);
+const TamrinTradingPage = lazy(loadTamrinTradingPage);
 const StaticAppShell = lazy(() => import('./static/StaticAppShell'));
 
 // Fetch the landing page's code alongside /app-capabilities rather than after
@@ -243,6 +245,7 @@ function AppShell() {
               {features.chatbot && <Route path="/chatbot" element={<ChatbotPage />} />}
               <Route path="/options" element={<LiveOptionsRoute />} />
               <Route path="/options/:symbol" element={<LiveOptionsRoute detail />} />
+              <Route path="/trading" element={<TamrinTradingPage />} />
               <Route path="/stocks/:ticker" element={<StockDetails />} />
               <Route path="/operations" element={<OperationsPage />} />
               <Route path="*" element={<RedirectHomeOnceConfirmed />} />

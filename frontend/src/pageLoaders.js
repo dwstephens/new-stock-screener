@@ -11,6 +11,7 @@ export const loadChatbotPage = () => import('./pages/ChatbotPage');
 export const loadOperationsPage = () => import('./pages/OperationsPage');
 export const loadOptionsPage = () => import('./pages/OptionsPage');
 export const loadOptionsSymbolPage = () => import('./pages/OptionsSymbolPage');
+export const loadTamrinTradingPage = () => import('./pages/TamrinTradingPage');
 
 const PATH_LOADERS = {
   '/scan': loadScanPage,
@@ -21,6 +22,7 @@ const PATH_LOADERS = {
   '/chatbot': loadChatbotPage,
   '/operations': loadOperationsPage,
   '/options': loadOptionsPage,
+  '/trading': loadTamrinTradingPage,
 };
 
 export function loaderForPath(pathname) {

@@ -130,6 +130,7 @@ Optional web-search keys (`TAVILY_API_KEY`, `SERPER_API_KEY`) are read by the He
 | `/breadth` | Market Breadth | StockBee-style breadth indicators and trends |
 | `/groups` | Group Rankings | IBD industry group rankings, movers, RRG, and stock Matrix (Grid/Clusters) |
 | `/validation` | Backtest | Deterministic validation of scan picks and theme alerts |
+| `/trading` | Tamrin Trading | ASX share setup candidates and a manual open/closed trade journal |
 | `/themes` | Themes | Feature-gated AI theme discovery, review queues, pipeline controls |
 | `/chatbot` | Assistant | Feature-gated AI research assistant with web search and watchlist actions |
 | `/stocks/:ticker` | Stock Detail | Charts, fundamentals, themes, watchlist actions, validation history |
@@ -152,6 +153,7 @@ Optional web-search keys (`TAVILY_API_KEY`, `SERPER_API_KEY`) are read by the He
 | [Operations Guide](docs/OPERATIONS.md) | Live-app operators and maintainers |
 | [Static Site Guide](docs/STATIC_SITE.md) | Static demo users and maintainers |
 | [Options Command Center](docs/OPTIONS_COMMAND_CENTER.md) | Understanding the options cohort, metrics, history, and limitations |
+| [Tamrin Trading workflow](docs/TAMRIN_TRADING_README.md) | ASX setup screening, position sizing, and manual trade journal |
 | [Docker Deployment](docs/INSTALL_DOCKER.md) | Server, homelab, VPS users |
 | [Development Guide](docs/DEVELOPMENT.md) | Contributors, developers |
 | [Architecture](docs/ARCHITECTURE.md) | Understanding the system design |

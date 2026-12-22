@@ -28,6 +28,7 @@ import HistoryIcon from '@mui/icons-material/History';
 import LogoutIcon from '@mui/icons-material/Logout';
 import PersonIcon from '@mui/icons-material/Person';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
+import ShowChartIcon from '@mui/icons-material/ShowChart';
 import MarketSelector from './MarketSelector';
 import RuntimeActivityStatusButton from './RuntimeActivityStatusButton';
 import {
@@ -275,6 +276,7 @@ function Layout({ children }) {
 
   const navItems = [
     ...CORE_NAV_ITEMS,
+    { path: '/trading', label: 'Trading', icon: <ShowChartIcon /> },
     { path: '/validation', label: 'Backtest', icon: <HistoryIcon /> },
     ...(optionsAvailable ? [{ path: '/options', label: 'Options', matchPrefix: true, icon: <CandlestickChartIcon /> }] : []),
     ...(features.themes ? [{ path: '/themes', label: 'Themes', icon: <AutoAwesomeIcon /> }] : []),
